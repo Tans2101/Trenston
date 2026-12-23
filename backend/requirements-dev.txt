@@ -1,3 +1,4 @@
 -r requirements-prod.txt
 pytest>=8
 mongomock-motor>=0.0.36
+moto[server]>=5

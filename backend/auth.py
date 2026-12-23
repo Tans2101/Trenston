@@ -17,7 +17,7 @@ _keys: dict[str, Any] = {}
 _keys_at = 0.0
 
 
-async def _signing_keys(force: bool = False) -> dict[str, Any]:
+async def signing_keys(force: bool = False) -> dict[str, Any]:
     global _keys, _keys_at
     if _keys and not force and time.time() - _keys_at < 3600:
         return _keys
@@ -36,7 +36,7 @@ async def verify_token(token: str) -> str:
     """Return the Clerk user id for a valid session token, or raise 401."""
     try:
         kid = jwt.get_unverified_header(token).get("kid")
-        key = (await _signing_keys()).get(kid) or (await _signing_keys(force=True)).get(kid)
+        key = (await signing_keys()).get(kid) or (await signing_keys(force=True)).get(kid)
         if not key:
             raise jwt.InvalidTokenError("unknown key")
         payload = jwt.decode(
@@ -44,7 +44,9 @@ async def verify_token(token: str) -> str:
             issuer=config.CLERK_ISSUER, leeway=10,
             options={"require": ["exp", "sub"], "verify_aud": False},
         )
-        if (payload.get("azp") or "").rstrip("/") not in config.ORIGINS or not payload.get("sid"):
+        # Browsers always name the site a token was made for. Phone apps have no site, so they send none.
+        site = (payload.get("azp") or "").rstrip("/")
+        if (site not in config.ORIGINS and (site or not config.NATIVE_APPS)) or not payload.get("sid"):
             raise jwt.InvalidTokenError("wrong site")
         return payload["sub"]
     except jwt.InvalidTokenError:

@@ -35,8 +35,8 @@ export default function Account() {
           <div className="mt-5">
             <Problem error={error} retry={reload} />
             {!items && !error && <Loading />}
-            {items && !items.length && <p className="text-gray">Nothing listed yet. <Link className="link" to="/give">Give something</Link></p>}
-            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-5">
+            {items && !items.length && <p className="text-gray">Nothing here yet. <Link className="link" to="/give">Give something away</Link></p>}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
               {items?.map((i) => <ItemCard key={i.id} item={i} note={i.status === "available" ? (new Date(i.expires_at) < new Date() ? "Expired. Open it to put it back up" : i.waiting ? `${count(i.waiting, "person", "people")} waiting for an answer` : "No requests yet") : i.area.split(",")[0]} />)}
             </div>
           </div>

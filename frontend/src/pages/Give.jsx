@@ -61,7 +61,7 @@ export default function Give() {
     e.preventDefault();
     save.run(async () => {
       if (id) { await api(`/listings/${id}`, { method: "PUT", json: form }); navigate(`/item/${id}`); return; }
-      if (!pics.length) throw new Error("Add at least one photo, so people can see what it is.");
+      if (!pics.length) throw new Error("Add a photo. Nobody asks for a thing they can't see.");
       const body = new FormData();
       Object.entries({ ...form, lat: place.lat, lng: place.lng, area: place.name, wanted_id: wantedId }).forEach(([k, v]) => body.append(k, v));
       pics.forEach((p, i) => body.append("files", p.blob, `photo-${i + 1}.jpg`));
@@ -84,23 +84,23 @@ export default function Give() {
   );
   return (
     <Page narrow>
-      <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "Give something"}</h1>
-      <p className="mt-3 text-gray">Clean, safe things only. <Link className="link" to="/rules" target="_blank">What you can't give</Link></p>
-      {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} is looking for: <span className="font-semibold">{wanted.title}</span>. We'll tell them when you post.</p>}
+      <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "What are you letting go of?"}</h1>
+      <p className="mt-3 text-gray">If you'd hand it to a friend, it belongs here. <Link className="link" to="/rules" target="_blank">What you can't give</Link></p>
+      {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} is after one of these: <span className="font-semibold">{wanted.title}</span>. We'll let them know the moment you post.</p>}
       <form className="mt-8 space-y-6" onSubmit={submit}>
         {!id && (
           <fieldset>
             <legend className="label">Photos (up to {options.max_photos})</legend>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {pics.map((p, i) => (
-                <div key={p.url} className="relative aspect-square bg-mist">
+                <div key={p.url} className="relative aspect-square overflow-hidden rounded-[10px] bg-mist">
                   <img src={p.url} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
                   <button type="button" className="absolute inset-x-0 bottom-0 min-h-[40px] bg-white/95 text-sm font-medium" aria-label={`Remove photo ${i + 1}`}
                     onClick={() => { URL.revokeObjectURL(p.url); setPics(pics.filter((x) => x !== p)); }}>Remove</button>
                 </div>
               ))}
               {pics.length < options.max_photos && (
-                <button type="button" className="aspect-square border-2 border-dashed border-[#8A8A86] p-3 text-[0.9375rem] font-medium hover:border-navy hover:bg-navy-soft"
+                <button type="button" className="aspect-square border-2 rounded-[10px] border-dashed border-[#8A8A86] p-3 text-[0.9375rem] font-medium hover:border-navy hover:bg-navy-soft"
                   disabled={add.busy} onClick={() => pick.current.click()}>{add.busy ? "Preparing" : pics.length ? "Add another" : "Add photo"}</button>
               )}
             </div>
@@ -115,12 +115,12 @@ export default function Give() {
         </div>
         <div>
           <label className="label" htmlFor="description">Anything to know? <span className="font-normal text-gray">(optional)</span></label>
-          <textarea id="description" className="input min-h-[110px]" value={form.description} onChange={set("description")} maxLength={1000} placeholder="Size, age, marks or missing parts" />
+          <textarea id="description" className="input min-h-[110px]" value={form.description} onChange={set("description")} maxLength={1000} placeholder="Size, age, scratches, the drawer that sticks" />
         </div>
         <div className="grid gap-6 sm:grid-cols-2">{choice("category", "Category", options.categories)}{choice("condition", "Condition", options.conditions)}</div>
         {!id && <div><PlacePicker value={place} onChange={setPlace} label="Where is it?" /><p className="mt-1.5 text-sm text-gray">Others see the city and a rough distance, never your address.</p></div>}
         <Problem error={save.error} />
-        <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Post it"}</button>
+        <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Put it up for grabs"}</button>
       </form>
       {id && <EditPhotos item={item} most={options.max_photos} />}
     </Page>
@@ -145,11 +145,11 @@ function EditPhotos({ item, most }) {
       <h2 className="text-xl">Photos</h2><p className="mt-1 text-gray">These save straight away.</p>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {list.map((src, i) => (
-          <div key={src} className="relative aspect-square bg-mist"><img src={src} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+          <div key={src} className="relative aspect-square overflow-hidden rounded-[10px] bg-mist"><img src={src} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
             {list.length > 1 && <button type="button" className="absolute inset-x-0 bottom-0 min-h-[40px] bg-white/95 text-sm font-medium" aria-label={`Remove photo ${i + 1}`} disabled={act.busy}
               onClick={() => act.run(async () => setList((await api(`/listings/${item.id}/photos/${i}`, { method: "DELETE" })).photos))}>Remove</button>}</div>
         ))}
-        {list.length < most && <button type="button" className="aspect-square border-2 border-dashed border-[#8A8A86] p-3 font-medium hover:border-navy hover:bg-navy-soft" disabled={act.busy} onClick={() => pick.current.click()}>{act.busy ? "Saving" : "Add photo"}</button>}
+        {list.length < most && <button type="button" className="aspect-square border-2 rounded-[10px] border-dashed border-[#8A8A86] p-3 font-medium hover:border-navy hover:bg-navy-soft" disabled={act.busy} onClick={() => pick.current.click()}>{act.busy ? "Saving" : "Add photo"}</button>}
       </div>
       <input ref={pick} type="file" accept="image/*" multiple hidden onChange={add} data-testid="more-photos" />
       <div className="mt-3"><Problem error={act.error} /></div>

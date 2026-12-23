@@ -30,7 +30,7 @@ export default function Welcome() {
   };
   return (
     <Page narrow>
-      <h1 className="text-3xl sm:text-4xl">Nearly there</h1>
+      <h1 className="text-3xl sm:text-4xl">Before you start</h1>
       <form className="mt-8 space-y-6" onSubmit={submit}>
         <div>
           <label className="label" htmlFor="name">Your name</label>
@@ -46,7 +46,7 @@ export default function Welcome() {
         <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-navy" checked={form.rules} onChange={tick("rules")} required />
           <span>I'll follow the <Link className="link" to="/rules" target="_blank">rules</Link> and <Link className="link" to="/terms" target="_blank">terms</Link>.</span></label>
         <Problem error={act.error} />
-        <button className="btn" type="submit" disabled={act.busy}>{act.busy ? "Saving" : "Start"}</button>
+        <button className="btn" type="submit" disabled={act.busy}>{act.busy ? "Saving" : "Let me in"}</button>
       </form>
     </Page>
   );

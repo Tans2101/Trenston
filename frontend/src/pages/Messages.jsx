@@ -8,7 +8,7 @@ import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
 const label = (r) => (r.status === "pending" && r.i_am === "giver" ? "Asked for your item" : REQUEST_LABEL[r.status]);
-const Thumb = ({ src }) => <div className="h-14 w-16 shrink-0 bg-mist">{src && <img src={src} alt="" className="h-full w-full object-cover" />}</div>;
+const Thumb = ({ src }) => <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-mist">{src && <img src={src} alt="" className="h-full w-full object-cover" />}</div>;
 
 export default function Messages() {
   const { data, error, reload } = useLoad("/requests", 20000);
@@ -18,7 +18,7 @@ export default function Messages() {
       <div className="mt-7">
         {error && <Problem error={error} retry={reload} />}
         {!data && !error && <Loading />}
-        {data && !data.length && <Empty title="No requests yet"><p>When you ask for something, or someone asks for yours, it shows up here.</p><Link to="/" className="btn mt-5">See what's free</Link></Empty>}
+        {data && !data.length && <Empty title="No conversations yet"><p>Ask for something you like, or give something away, and it starts here.</p><Link to="/" className="btn mt-5">Look around</Link></Empty>}
         {!!data?.length && (
           <ul className="divide-y divide-line border-y border-line">
             {data.map((r) => (
@@ -91,8 +91,8 @@ export function Conversation() {
   const go = (action) => act.run(async () => { try { await api(`/requests/${id}/${action}`, { method: "POST" }); } finally { await reload(); refresh(); } });
   const HELP = {
     pending: giver ? `Pick ${who} to open the chat.` : `Waiting for ${who} to choose. If you're picked, the chat opens here.`,
-    declined: "This request was declined.", withdrawn: "This request was withdrawn.", released: "This pickup fell through, so the item went back up.",
-    collected: "Collected. Thanks for keeping it in use.", closed: "This request is closed.",
+    declined: "The giver chose someone else this time.", withdrawn: "This request was withdrawn.", released: "This pickup fell through, so the item went back up.",
+    collected: giver ? "Gone to someone who wanted it. Nice one." : "It's yours. Enjoy it.", closed: "This request is closed.",
   };
   return (
     <Page narrow>
@@ -107,7 +107,7 @@ export function Conversation() {
       </div>
 
       {data.status === "accepted" && (
-        <div className="border-b border-line bg-navy-soft px-4 py-4">
+        <div className="mt-4 rounded-[10px] bg-navy-soft px-4 py-4">
           {data.pickup ? <p><span className="font-semibold">{pickupTime(data.pickup.at)}</span><span className="block break-words">{data.pickup.where}</span><span className="block text-sm text-gray">{data.pickup.mine ? "You" : who} set this. Not right? Change it or say so below.</span></p>
             : <p><span className="font-semibold">Agree a time and a public place.</span> Meet in the daytime, and don't share your home address.</p>}
           <div className="mt-3 flex flex-wrap gap-3">
@@ -120,7 +120,7 @@ export function Conversation() {
       <ol className="space-y-3 py-6" aria-live="polite" aria-label="Chat">
         {data.messages.map((m) => (
           <li key={m.id} className={`flex ${m.mine ? "justify-end" : ""}`}>
-            <div className={`max-w-[80%] px-4 py-2.5 ${m.mine ? "bg-navy text-white" : "bg-mist"}`}>
+            <div className={`max-w-[80%] rounded-[14px] px-4 py-2.5 ${m.mine ? "bg-navy text-white" : "bg-mist"}`}>
               <span className="sr-only">{m.mine ? "You" : who}: </span>
               <p className="whitespace-pre-wrap break-words">{m.body}</p>
               <p className={`mt-1 text-xs ${m.mine ? "text-[#D5DDEC]" : "text-gray"}`}>{ago(m.created_at)}</p>
@@ -136,7 +136,7 @@ export function Conversation() {
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} /></div>
           <button className="btn" type="submit" disabled={send.busy}>Send</button>
         </form>
-      ) : <p className="border border-line px-4 py-3 text-gray">{data.blocked ? "You can't message each other." : HELP[data.status]}</p>}
+      ) : <p className="rounded-[10px] bg-mist px-4 py-3 text-gray">{data.blocked ? "You can't message each other." : HELP[data.status]}</p>}
       <Thanks data={data} reload={reload} />
       <div className="mt-3 space-y-3"><Problem error={send.error} /><Problem error={act.error} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">

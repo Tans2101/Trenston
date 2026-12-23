@@ -31,7 +31,7 @@ class Person:
         self.c, self.h, self.id = client, {"Authorization": f"Bearer dev:{name}"}, f"dev_{name}"
 
     def call(self, method, path, expect=None, **kw):
-        r = self.c.request(method, "/api" + path, headers=self.h, **kw)
+        r = self.c.request(method, "/api/v1" + path, headers=self.h, **kw)
         if expect is not None:
             assert r.status_code == expect, (r.status_code, r.text)
         return r.json() if r.content else None

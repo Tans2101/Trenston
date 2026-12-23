@@ -49,14 +49,14 @@ export default function Wanted() {
   return (
     <Page narrow>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="text-3xl sm:text-4xl">Wanted</h1><p className="mt-2 text-gray">Things people{place ? ` within ${radius} km of ${place.name.split(",")[0]}` : ""} could use. Got one spare?</p></div>
-        <button type="button" className="btn" onClick={() => setParams({ new: "" })}>Post what you need</button>
+        <div><h1 className="text-3xl sm:text-4xl">Ask before you buy</h1><p className="mt-2 text-gray">Someone{place ? ` near ${place.name.split(",")[0]}` : ""} may have one sitting in a drawer.</p></div>
+        <button type="button" className="btn" onClick={() => setParams({ new: "" })}>Ask for something</button>
       </div>
       <p role="status" className={notice ? "mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3" : ""}>{notice}</p>
       <div className="mt-7">
         <Problem error={error || act.error} retry={error && reload} />
         {!data && !error && <Loading />}
-        {data && !items.length && <Empty title="No one's asked for anything here yet"><p>Post something you need. People nearby will see it, and you'll hear when someone lists one.</p></Empty>}
+        {data && !items.length && <Empty title="Nobody's asked for anything yet"><p>Say what you need. People nearby will see it, and you'll hear when someone has one.</p></Empty>}
         <ul className="divide-y divide-line border-y border-line empty:hidden">
           {items.map((w) => (
             <li key={w.id} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-start sm:justify-between">
@@ -73,8 +73,8 @@ export default function Wanted() {
         </ul>
         {more && <button type="button" className="btn btn-line mt-8" disabled={act.busy} onClick={() => act.run(async () => { const p = await api(`/wanted?${query}&before=${encodeURIComponent(items[items.length - 1].created_at)}`); setExtra((x) => ({ items: [...x.items, ...p.items], more: p.more })); })}>Show more</button>}
       </div>
-      <Dialog open={open} onClose={() => setParams({})} title="Post what you need">
-        <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "Posted. We'll tell you when someone lists one."); await reload(); }} />
+      <Dialog open={open} onClose={() => setParams({})} title="What are you after?">
+        <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "It's up. You'll hear from us when someone has one."); await reload(); }} />
       </Dialog>
       <ReportDialog open={!!reporting} onClose={() => setReporting(null)} kind="wanted" targetId={reporting} />
     </Page>

@@ -27,7 +27,7 @@ export function localInput(date) {
 export const safeNext = (path) => (/^\/(?![/\\])/.test(path || "") ? path : "/");
 
 export const REQUEST_LABEL = {
-  pending: "Waiting for the giver", accepted: "Picked", declined: "Not this time", withdrawn: "Withdrawn",
+  pending: "Waiting for the giver", accepted: "Picked", declined: "Went to someone else", withdrawn: "Withdrawn",
   released: "Plans fell through", collected: "Collected", closed: "Closed",
 };
 export const ITEM_LABEL = { available: "Available", reserved: "Reserved", collected: "Collected", in_review: "Being checked", removed: "Removed" };

@@ -52,8 +52,23 @@ def clean(data: bytes) -> bytes:
         raise BadPhoto("That file could not be read as a photo. Use a JPG or PNG.") from exc
 
 
+def small(key: str) -> str:
+    return key.removesuffix(".jpg") + ".s.jpg"
+
+
 def save(data: bytes) -> str:
+    """Store the photo and a small copy, so browsing is light on mobile data."""
     key = f"giveaway/{secrets.token_urlsafe(24)}.jpg"
+    with Image.open(BytesIO(data)) as img:
+        img.thumbnail((520, 520), Image.Resampling.LANCZOS)
+        out = BytesIO()
+        img.convert("RGB").save(out, "JPEG", quality=78, optimize=True, progressive=True)
+    _put(small(key), out.getvalue())
+    _put(key, data)
+    return key
+
+
+def _put(key: str, data: bytes) -> None:
     if configured():
         _client().put_object(Bucket=config.R2_BUCKET, Key=key, Body=data, ContentType="image/jpeg",
                              CacheControl="private, max-age=3600")
@@ -62,14 +77,14 @@ def save(data: bytes) -> str:
         (LOCAL_DIR / key.split("/")[1]).write_bytes(data)
     else:
         raise RuntimeError("Photo storage (R2) is not configured")
-    return key
 
 
 def delete(key: str) -> None:
-    if configured():
-        _client().delete_object(Bucket=config.R2_BUCKET, Key=key)
-    elif config.IS_DEV:
-        (LOCAL_DIR / key.split("/")[1]).unlink(missing_ok=True)
+    for k in (key, small(key)):
+        if configured():
+            _client().delete_object(Bucket=config.R2_BUCKET, Key=k)
+        elif config.IS_DEV:
+            (LOCAL_DIR / k.split("/")[1]).unlink(missing_ok=True)
 
 
 def _sign(name: str, exp: int) -> str:
@@ -77,12 +92,17 @@ def _sign(name: str, exp: int) -> str:
 
 
 def url(key: str) -> str:
-    """A link that stops working, so photos from a private community can't be passed around for long."""
+    """A link that expires, but stays the same for hours so browsers don't download a photo twice."""
+    return _url(key, int(time.time() // (3 * 3600)))
+
+
+@lru_cache(maxsize=20000)
+def _url(key: str, period: int) -> str:
     if configured():
         return _client().generate_presigned_url(
             "get_object", Params={"Bucket": config.R2_BUCKET, "Key": key}, ExpiresIn=6 * 3600)
-    name, exp = key.split("/")[1], int(time.time()) + 6 * 3600
-    return f"/api/dev-photos/{name}?exp={exp}&sig={_sign(name, exp)}"
+    name, exp = key.split("/")[1], (period + 2) * 3 * 3600
+    return f"/api/v1/dev-photos/{name}?exp={exp}&sig={_sign(name, exp)}"
 
 
 def read_local(name: str, exp: int, sig: str) -> bytes | None:

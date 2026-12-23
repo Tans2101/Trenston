@@ -35,7 +35,7 @@ def test_full_handover(town):
     assert cai.get(f"/requests/{r2['id']}")["status"] == "closed"
     c = town.boss.get("/admin/overview")
     assert (c["members"], c["posted"], c["collected"]) == (3, 1, 1)
-    assert town.client.get("/api/totals").json()["collected"] == 1
+    assert town.client.get("/api/v1/totals").json()["collected"] == 1
 
 
 def test_no_show_puts_item_back(town):
@@ -51,11 +51,11 @@ def test_no_show_puts_item_back(town):
 def test_anyone_can_look_but_only_members_can_act(town):
     item = town.person("ana").give()
     c = town.client
-    seen = c.get("/api/listings").json()["items"]
+    seen = c.get("/api/v1/listings").json()["items"]
     assert seen[0]["id"] == item["id"] and seen[0]["area"] == "Taguig, Philippines"
-    assert c.get(f"/api/listings/{item['id']}").status_code == 200
-    assert "place" not in seen[0] and "place" not in c.get(f"/api/listings/{item['id']}").json()   # exact point stays private
-    assert c.post(f"/api/listings/{item['id']}/requests", json={"message": "hi"}).status_code == 401
+    assert c.get(f"/api/v1/listings/{item['id']}").status_code == 200
+    assert "place" not in seen[0] and "place" not in c.get(f"/api/v1/listings/{item['id']}").json()   # exact point stays private
+    assert c.post(f"/api/v1/listings/{item['id']}/requests", json={"message": "hi"}).status_code == 401
     new = town.person("zed", ready=False)
     new.post(f"/listings/{item['id']}/requests", {"message": "hi"}, 409)
     new.post("/welcome", {"allowed": True, "rules": True}, 422)                 # no place yet
@@ -71,11 +71,11 @@ def test_distance(town):
     ana.give("Lamp in Cebu", at=CEBU)
 
     def near(radius):
-        got = town.client.get(f"/api/listings?lat={TAGUIG[0]}&lng={TAGUIG[1]}&radius={radius}").json()["items"]
+        got = town.client.get(f"/api/v1/listings?lat={TAGUIG[0]}&lng={TAGUIG[1]}&radius={radius}").json()["items"]
         return [(i["title"], i["km"]) for i in got]
     assert [t for t, _ in near(2)] == ["Lamp here"]
     assert [t for t, _ in near(10)] == ["Lamp in Makati", "Lamp here"] and near(10)[0][1] in (5, 6)
-    assert len(town.client.get("/api/listings").json()["items"]) == 3
+    assert len(town.client.get("/api/v1/listings").json()["items"]) == 3
     assert places.search("taguig")[0]["name"] == "Taguig, Philippines"
     assert places.search("são paulo") == places.search("sao paulo") != []
     assert places.nearest(48.8566, 2.3522)["name"].endswith("France")
@@ -217,13 +217,13 @@ def test_delete_account_cleans_up(town):
 
 
 def test_signed_out_is_refused(client):
-    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/v1/me").status_code == 401
     assert client.get("/api/health").status_code == 200
 
 
 def test_dev_sign_in_is_off_in_production(client, monkeypatch):
     monkeypatch.setattr(config, "DEV_AUTH", False)
-    assert client.get("/api/me", headers={"Authorization": "Bearer dev:boss"}).status_code == 401
+    assert client.get("/api/v1/me", headers={"Authorization": "Bearer dev:boss"}).status_code == 401
 
 
 def set_row(town, coll, _id, **values):
@@ -239,7 +239,7 @@ def texts(p):
 def test_wanted_posts_and_answers(town):
     ana, ben = town.person("ana"), town.person("ben")
     w = ben.post("/wanted", {"title": "Scientific calculator", "category": "Books and school", "lat": TAGUIG[0], "lng": TAGUIG[1]}, 201)
-    assert ana.get("/wanted")["items"][0]["person"]["name"] == "Ben" and town.client.get("/api/wanted").status_code == 200
+    assert ana.get("/wanted")["items"][0]["person"]["name"] == "Ben" and town.client.get("/api/v1/wanted").status_code == 200
     ana.give("Casio calculator", wanted_id=w["id"])
     assert any("for your wanted post" in t for t in texts(ben))
     ana.call("DELETE", f"/wanted/{w['id']}", 404)
@@ -348,7 +348,7 @@ def test_admin_report_log_and_own_data(town):
     town.boss.post(f"/admin/posts/listing/{item['id']}/remove", expect=200)
     assert town.boss.get("/admin/overview")["log"][0]["action"] == "Removed"
     assert any("breaking the rules" in t for t in texts(ana))
-    sheet = town.client.get("/api/admin/items.csv", headers=town.boss.h).text
+    sheet = town.client.get("/api/v1/admin/items.csv", headers=town.boss.h).text
     assert "'=HYPERLINK" in sheet and "example.com" not in sheet
     ana.get("/admin/items.csv", 404)
     mine = ben.get("/me/data")

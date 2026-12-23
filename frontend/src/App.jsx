@@ -1,4 +1,4 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import Layout, { Members, ScrollTop } from "@/components/Layout";
 import { Page } from "@/components/ui";
 import Account from "@/pages/Account";
@@ -45,6 +45,7 @@ export default function App() {
             <Route path="messages" element={<Messages />} />
             <Route path="messages/:id" element={<Conversation />} />
           </Route>
+          <Route path="app/*" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

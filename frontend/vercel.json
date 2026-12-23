@@ -1,22 +1,92 @@
 {
   "outputDirectory": "build",
-  "build": { "env": { "VITE_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsudHJlbnN0b24uY29tJA" } },
+  "build": {
+    "env": {
+      "VITE_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsudHJlbnN0b24uY29tJA"
+    }
+  },
   "redirects": [
-    { "source": "/:path*", "has": [{ "type": "host", "value": "trenston.com" }], "destination": "https://www.trenston.com/:path*", "permanent": true },
-    { "source": "/:path*", "has": [{ "type": "host", "value": "(www\\.)?helmcontrol\\.online" }], "destination": "https://www.trenston.com/:path*", "permanent": true }
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "trenston.com"
+        }
+      ],
+      "destination": "https://www.trenston.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?helmcontrol\\.online"
+        }
+      ],
+      "destination": "https://www.trenston.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:old(app|features|integrations|pricing|custom|security|about|compare|guides|changelog|status|refunds|blog|payment|unsubscribe)/:rest*",
+      "destination": "/",
+      "permanent": false
+    }
   ],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://helm-company-cockpit.onrender.com/api/:path*" },
-    { "source": "/((?!assets/|fonts/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://helm-company-cockpit.onrender.com/api/:path*"
+    },
+    {
+      "source": "/((?!assets/|fonts/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
-    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/(.*)", "headers": [
-      { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "X-Frame-Options", "value": "DENY" },
-      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-      { "key": "Permissions-Policy", "value": "microphone=(), geolocation=(self)" }
-    ] }
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "microphone=(), geolocation=(self)"
+        }
+      ]
+    }
   ]
 }

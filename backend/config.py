@@ -15,9 +15,12 @@ MARKET_DB_NAME = os.environ.get("MARKET_DB_NAME", "giveaway")
 APP_URL = os.environ.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
 ORIGINS = sorted({
     o.strip().rstrip("/")
-    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
+    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL + ",https://beta.trenston.com").split(",")
     if o.strip()
 } | ({"http://localhost:3000"} if IS_DEV else set()))
+
+# Turn on when there is a phone app, whose sign-in tokens carry no website address.
+NATIVE_APPS = os.environ.get("NATIVE_APPS") == "1"
 
 ADMIN_EMAILS = {
     e.strip().lower()

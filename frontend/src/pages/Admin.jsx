@@ -7,6 +7,20 @@ import { ago, count, ITEM_LABEL } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
+const SERVICES = [["database", "Database"], ["photos", "Photo storage"], ["sign_in", "Sign-in"], ["email", "Email"], ["photo_help", "AI photo help"]];
+
+function Services() {
+  const { data, error, reload } = useLoad("/admin/services");
+  return (
+    <section className="mt-14">
+      <div className="flex flex-wrap items-end justify-between gap-4"><h2 className="text-2xl">Is everything working?</h2><button type="button" className="btn btn-line" onClick={reload}>Check again</button></div>
+      <div className="mt-4"><Problem error={error} /></div>
+      {!data && !error && <Loading />}
+      {data && <ul className="mt-4 divide-y divide-line border-y border-line">{SERVICES.map(([k, name]) => <li key={k} className="flex flex-wrap justify-between gap-x-6 py-3"><span className="font-semibold">{name}</span><span className={data[k] === "ok" ? "text-navy" : "text-danger"}>{data[k] === "ok" ? "Working" : data[k]}</span></li>)}</ul>}
+    </section>
+  );
+}
+
 export default function Admin() {
   const { me } = useSession();
   const allowed = me.is_admin;
@@ -74,6 +88,7 @@ export default function Admin() {
           </>
         )}
       </section>
+      <Services />
       <Confirm open={!!banning} onClose={() => setBanning(null)} title={`Ban ${banning?.name}?`} action="Ban" danger onConfirm={async () => { await api(`/admin/users/${banning.id}/ban`, { method: "POST" }); await queue.reload(); await all.reload(); }}>They lose access, their items are removed and their pickups are cancelled.</Confirm>
     </Page>
   );

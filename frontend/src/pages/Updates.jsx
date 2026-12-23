@@ -15,7 +15,7 @@ export default function Updates() {
       <div className="mt-7">
         <Problem error={error} retry={reload} />
         {!data && !error && <Loading />}
-        {data && !data.length && <Empty title="Nothing yet"><p>Requests, pickups and alerts show up here. Search for something and choose "Tell me when something new matches" to set an alert.</p></Empty>}
+        {data && !data.length && <Empty title="Quiet so far"><p>Requests, pickups and alerts land here. To set an alert, search for something and choose "Tell me when one turns up".</p></Empty>}
         <ul className="divide-y divide-line border-y border-line empty:hidden">
           {data?.map((u) => (
             <li key={u.id}><Link to={u.path} className="flex items-start gap-3 py-4 hover:bg-mist">

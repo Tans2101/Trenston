@@ -14,6 +14,7 @@ from typing import Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, field_validator
@@ -26,12 +27,14 @@ import helper
 import photos
 import places
 import safety
+import services
 
 log = logging.getLogger("giveaway")
 logging.basicConfig(level=logging.INFO)
 
 db = AsyncIOMotorClient(config.MONGO_URL, tz_aware=True)[config.MARKET_DB_NAME]
-api = APIRouter(prefix="/api")
+# Versioned, because phones keep old copies of an app for years after the server has moved on.
+api = APIRouter(prefix="/api/v1")
 _tasks: set[asyncio.Task] = set()
 
 OPEN = ("available", "reserved")          # item is still with the giver
@@ -189,7 +192,8 @@ def listing_out(row: dict, who: dict[str, dict], spot: Optional[dict] = None) ->
     out = {
         "id": row["_id"], "title": row["title"], "description": row["description"], "category": row["category"],
         "condition": row["condition"], "area": row["place"]["name"], "status": row["status"],
-        "photos": [photos.url(k) for k in row["photos"]], "created_at": row["created_at"],
+        "photos": [photos.url(k) for k in row["photos"]], "thumb": photos.url(photos.small(row["photos"][0])) if row["photos"] else None,
+        "created_at": row["created_at"],
         "expires_at": row["expires_at"], "giver": who.get(row["giver_id"]),
     }
     if spot:
@@ -200,20 +204,20 @@ def listing_out(row: dict, who: dict[str, dict], spot: Optional[dict] = None) ->
 async def visible_listing(listing_id: str, user: dict) -> dict:
     row = await db.listings.find_one({"_id": listing_id})
     if not row or row["status"] == "removed":
-        raise HTTPException(404, "This item is no longer here.")
+        raise HTTPException(404, "This one has gone.")
     uid = user["_id"]
     if uid and (row["giver_id"] == uid or is_admin(user) or await db.requests.find_one(
             {"listing_id": listing_id, "requester_id": uid, "status": {"$in": ["accepted", "collected"]}})):
         return row
     if row["status"] not in OPEN or row["expires_at"] < now() or (uid and row["giver_id"] in await hidden_from(uid)):
-        raise HTTPException(404, "This item is no longer here.")
+        raise HTTPException(404, "This one has gone.")
     return row
 
 
 async def my_listing(listing_id: str, user: dict) -> dict:
     row = await db.listings.find_one({"_id": listing_id, "giver_id": user["_id"], "status": {"$ne": "removed"}})
     if not row:
-        raise HTTPException(404, "This item is no longer here.")
+        raise HTTPException(404, "This one has gone.")
     return row
 
 
@@ -243,21 +247,21 @@ async def remove_listing(row: dict) -> None:
 
 # ---------------------------------------------------------------- account and community
 
-@api.get("/health")
 async def health():
+    if not config.IS_DEV and not services.ready:
+        failing = [n for n in services.REQUIRED if services.last.get(n, "waiting") != "ok"]
+        return JSONResponse({"status": "starting", "waiting_for": failing}, status_code=503)
     try:
         await db.command("ping")
-        ok = True
     except Exception:
-        ok = False
-    return Response(status_code=200 if ok else 503, media_type="application/json",
-                    content='{"status":"ok"}' if ok else '{"status":"database unavailable"}')
+        return JSONResponse({"status": "database unavailable"}, status_code=503)
+    return {"status": "ok"}
 
 
 @api.get("/options")
 async def options():
     return {"categories": config.CATEGORIES, "conditions": config.CONDITIONS, "report_reasons": config.REPORT_REASONS,
-            "max_photos": config.MAX_PHOTOS, "radii": config.RADII, "photo_help": bool(helper.KEY)}
+            "max_photos": config.MAX_PHOTOS, "radii": config.RADII, "photo_help": bool(helper.KEY), "api": 1}
 
 
 class PlaceIn(BaseModel):
@@ -795,7 +799,7 @@ async def request_out(req: dict, uid: str, listing: Optional[dict], who: dict) -
             "pickup": {"at": req["pickup_at"], "where": req["pickup_where"], "mine": req.get("pickup_by") == uid} if req.get("pickup_at") else None,
             "listing": listing and {"id": listing["_id"], "title": listing["title"], "status": listing["status"],
                                     "area": listing["place"]["name"],
-                                    "photo": photos.url(listing["photos"][0]) if listing["photos"] else None}}
+                                    "photo": photos.url(photos.small(listing["photos"][0])) if listing["photos"] else None}}
 
 
 @api.get("/requests")
@@ -1036,6 +1040,11 @@ async def overview(_: dict = Depends(admin)):
     }
 
 
+@api.get("/admin/services")
+async def service_check(_: dict = Depends(admin)):
+    return await services.check(db)
+
+
 @api.get("/admin/items.csv")
 async def items_csv(_: dict = Depends(admin)):
     """Items and dates for reports. No names, emails or messages."""
@@ -1178,16 +1187,10 @@ async def lifespan(_: FastAPI):
         await ensure_indexes()
     except Exception:
         log.exception("could not create indexes")
-    if not config.IS_DEV:
-        for name, ok in {"CLERK_SECRET_KEY": config.CLERK_SECRET_KEY, "photo storage (R2)": photos.configured(),
-                         "email (RESEND_API_KEY, SENDER_EMAIL)": config.RESEND_API_KEY and config.SENDER_EMAIL,
-                         "ADMIN_EMAILS": config.ADMIN_EMAILS}.items():
-            if not ok:
-                log.warning("not configured: %s", name)
-        nudger = asyncio.create_task(nudge_forever())
+    jobs = [] if config.IS_DEV else [asyncio.create_task(services.until_ready(db)), asyncio.create_task(nudge_forever())]
     yield
-    if not config.IS_DEV:
-        nudger.cancel()
+    for job in jobs:
+        job.cancel()
 
 
 app = FastAPI(title="Trenston giveaway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -1203,3 +1206,4 @@ async def no_store(request: Request, call_next):
 
 
 app.include_router(api)
+app.add_api_route("/api/health", health, methods=["GET"])

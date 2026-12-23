@@ -26,4 +26,15 @@ Needs MongoDB on localhost. With `DEV_AUTH`, sign in by typing any name; `boss` 
 Admins are the emails in `ADMIN_EMAILS`. The queue, numbers and spreadsheet are at `/admin`.
 Reminders and expiry notices run inside the API every 10 minutes (`run_nudges`), so there is no separate job to host.
 
+The API checks its own database, photo storage and sign-in when it starts. Until they work, `/api/health`
+answers 503, so Render keeps the previous version live. Admins see the same check on `/admin`.
+
+## Towards a phone app
+
+- Everything goes through `/api/v1`. Keep old versions working once an app is out, because phones don't all update.
+- Sign-in uses a bearer token, not cookies, so an app can use the same endpoints. Set `NATIVE_APPS=1` on the API then.
+- Set `VITE_API_URL` to the full API address to wrap this website as an app (for example with Capacitor).
+- `notify()` in `server.py` is the one place that tells people things. Phone push goes there.
+- The app stores ask for reporting, blocking, moderation and in-app account deletion. All four are built.
+
 City data is from [GeoNames](https://www.geonames.org/), CC BY 4.0.
