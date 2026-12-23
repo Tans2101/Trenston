@@ -3,16 +3,36 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import ReportDialog from "@/components/ReportDialog";
 import { Confirm, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ago, count, ITEM_LABEL, REQUEST_LABEL } from "@/lib/format";
+import { ago, count, distance, ITEM_LABEL, REQUEST_LABEL } from "@/lib/format";
+import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
 const given = (p) => (p.given ? `${count(p.given, "item")} given away` : "New here");
+/** What a giver sees when choosing, so things can be shared fairly. */
+const history = (p) => [`Given ${p.given}`, `received ${p.received}`, p.missed && count(p.missed, "missed pickup")].filter(Boolean).join(", ");
+
+function Share({ title }) {
+  const [done, setDone] = useState(false);
+  const act = useAction();
+  const share = () => act.run(async () => {
+    const url = window.location.href;
+    if (navigator.share) { try { await navigator.share({ title: `Free: ${title}`, url }); } catch (e) { if (e.name !== "AbortError") throw e; } return; }
+    await navigator.clipboard.writeText(url);
+    setDone(true);
+  });
+  return <button type="button" className="link py-2" onClick={share}>{done ? "Link copied" : "Share"}</button>;
+}
 
 function Ask({ item, reload }) {
   const [message, setMessage] = useState("");
   const act = useAction();
+  const { status, me } = useSession();
   const mine = item.my_request;
+  const next = encodeURIComponent(`/item/${item.id}`);
+  if (!(status === "in" && me.ready) && item.status === "available") {
+    return <div className="border border-line p-5"><p>Want this? {status === "in" ? "Finish setting up your account" : "Sign in"} to ask {item.giver.name} for it. It's free.</p><Link className="btn mt-4" to={status === "in" ? `/welcome?next=${next}` : `/sign-up?next=${next}`}>Ask for it</Link></div>;
+  }
   if (mine && mine.status !== "withdrawn") {
     return (
       <div className="border border-navy p-5">
@@ -47,11 +67,12 @@ function Requests({ item, reload }) {
     <section>
       <h2 className="text-xl">{waiting.length ? `${count(waiting.length, "person", "people")} asked for this` : "Who asked for this"}</h2>
       <div className="mt-3"><Problem error={act.error} /></div>
-      {!item.requests.length && <p className="mt-2 text-gray">Nobody yet. We'll email you when someone asks.</p>}
+      {!item.requests.length && <p className="mt-2 text-gray">Nobody yet. We'll tell you when someone asks.</p>}
       <ul className="mt-3 divide-y divide-line border-y border-line empty:hidden">
         {waiting.map((r) => (
           <li key={r.id} className="py-4">
             <p className="font-semibold">{r.person.name} <span className="font-normal text-gray">asked {ago(r.created_at)}</span></p>
+            <p className="text-sm text-gray">{history(r.person)}</p>
             <p className="mt-1 whitespace-pre-wrap break-words">{r.message}</p>
             {item.status === "available" && (
               <div className="mt-3 flex flex-wrap gap-3">
@@ -74,12 +95,14 @@ function Requests({ item, reload }) {
 export default function Item() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { data: item, error, reload } = useLoad(`/listings/${id}`, 30000);
+  const { status, me } = useSession();
+  const { query: at } = usePlace();
+  const { data: item, error, reload } = useLoad(`/listings/${id}?${new URLSearchParams(at)}`, 30000);
   const [shown, setShown] = useState(0);
   const [asking, setAsking] = useState(null);
   const renew = useAction();
-  if (!item) return <Page>{error ? <><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/browse">See what's free</Link></> : <Loading />}</Page>;
-  if (error?.status === 404) return <Page><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/browse">See what's free</Link></Page>;
+  if (!item) return <Page>{error ? <><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">See what's free</Link></> : <Loading />}</Page>;
+  if (error?.status === 404) return <Page><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">See what's free</Link></Page>;
   const expired = new Date(item.expires_at) < new Date();
   return (
     <Page>
@@ -102,7 +125,7 @@ export default function Item() {
           <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-y border-line py-4 text-[0.9375rem]">
             <dt className="text-gray">Condition</dt><dd>{item.condition}</dd>
             <dt className="text-gray">Category</dt><dd>{item.category}</dd>
-            <dt className="text-gray">Pickup spot</dt><dd>{item.pickup_spot}</dd>
+            <dt className="text-gray">Where</dt><dd>{item.area}{item.km && !item.mine ? `, ${distance(item).toLowerCase()}` : ""}</dd>
             <dt className="text-gray">Giver</dt><dd>{item.mine ? "You" : `${item.giver.name}, ${given(item.giver).toLowerCase()}`}</dd>
             <dt className="text-gray">Posted</dt><dd>{ago(item.created_at)}</dd>
           </dl>
@@ -115,15 +138,18 @@ export default function Item() {
                   {expired && item.status === "available" && <button type="button" className="btn" disabled={renew.busy} onClick={() => renew.run(async () => { await api(`/listings/${id}/renew`, { method: "POST" }); await reload(); })}>Put it back up</button>}
                   {["available", "in_review"].includes(item.status) && <Link className="btn btn-line" to={`/item/${id}/edit`}>Edit</Link>}
                   {item.status !== "collected" && <button type="button" className="btn btn-danger" onClick={() => setAsking("remove")}>Remove item</button>}
+                  {item.status === "available" && <Share title={item.title} />}
                 </div>
                 <div className="mt-3"><Problem error={renew.error} /></div>
               </>
             ) : (
               <>
                 <Ask item={item} reload={reload} />
-                <div className="mt-5 flex gap-6 text-sm text-gray">
+                <div className="mt-5 flex flex-wrap gap-x-6 text-sm text-gray">
+                  <Share title={item.title} />
+                  {status === "in" && me.ready && <>
                   <button type="button" className="link py-2" onClick={() => setAsking("report")}>Report item</button>
-                  <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {item.giver.name}</button>
+                  <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {item.giver.name}</button></>}
                 </div>
               </>
             )}
@@ -136,7 +162,7 @@ export default function Item() {
         It comes off the board, its photos are deleted and any requests are closed.
       </Confirm>
       <Confirm open={asking === "block"} onClose={() => setAsking(null)} title={`Block ${item.giver.name}?`} action="Block" danger
-        onConfirm={async () => { await api(`/blocks/${item.giver.id}`, { method: "POST" }); navigate("/browse"); }}>
+        onConfirm={async () => { await api(`/blocks/${item.giver.id}`, { method: "POST" }); navigate("/"); }}>
         You won't see each other's items or messages, and any pickup between you is cancelled. They aren't told.
       </Confirm>
     </Page>

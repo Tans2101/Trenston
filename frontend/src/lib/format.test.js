@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { errorText } from "./api";
-import { ago, count, safeNext } from "./format";
+import { ago, count, distance, safeNext } from "./format";
 
 test("relative times", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -10,9 +10,12 @@ test("relative times", () => {
 test("plurals", () => expect([count(1, "item"), count(0, "item")]).toEqual(["1 item", "0 items"]));
 test("sign-in never sends people to another site", () => {
   expect(safeNext("/item/1")).toBe("/item/1");
-  for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", null]) expect(safeNext(bad)).toBe("/browse");
+  for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", null]) expect(safeNext(bad)).toBe("/");
 });
 test("server errors become plain sentences", () => {
   expect(errorText(422, { detail: [{ msg: "Value error, Write a message first." }] })).toBe("Write a message first.");
   expect(errorText(500, null)).toMatch(/went wrong/);
+});
+test("distance falls back to the city", () => {
+  expect([distance({ km: 1 }), distance({ km: 7 }), distance({ area: "Taguig, Philippines" })]).toEqual(["Within 1 km", "7 km away", "Taguig"]);
 });

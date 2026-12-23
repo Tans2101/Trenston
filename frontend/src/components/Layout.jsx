@@ -17,26 +17,22 @@ const bottom = ({ isActive }) => `flex min-h-[56px] flex-1 items-center justify-
 
 export function Header() {
   const { status, me } = useSession();
-  const joined = status === "in" && me.community;
+  const inside = status === "in";
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-white">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-7 px-4 sm:px-6">
-        <Link to={joined ? "/browse" : "/"} className="shrink-0 py-2"><img src={wordmark} alt="Trenston" className="h-[18px] w-auto" /></Link>
-        {joined && <span className="min-w-0 truncate border-l border-line pl-5 text-sm text-gray">{me.community.name}</span>}
-        <nav aria-label="Main" className="ml-auto flex items-center gap-6">
-          {joined ? (
-            <div className="hidden items-center gap-6 sm:flex">
-              <NavLink to="/browse" className={tab}>Browse</NavLink>
-              <NavLink to="/messages" className={tab}>Messages<Badge n={me.unread} /></NavLink>
-              <NavLink to="/account" className={tab}>You</NavLink>
-              <Link to="/give" className="btn min-h-[40px] py-1.5">Give something</Link>
-            </div>
-          ) : status === "in" ? <Link to="/account" className={tab({})}>You</Link> : (
+        <Link to="/" className="shrink-0 py-2"><img src={wordmark} alt="Trenston" className="h-[18px] w-auto" /></Link>
+        <nav aria-label="Main" className="ml-auto flex items-center gap-5 sm:gap-6">
+          <NavLink to="/" end className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Browse</NavLink>
+          <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : ""}`}>Wanted</NavLink>
+          {inside ? (
             <>
-              <Link to="/login" className={tab({})}>Sign in</Link>
-              <Link to="/sign-up" className="btn min-h-[40px] py-1.5">Join</Link>
+              <NavLink to="/messages" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Messages<Badge n={me.unread} /></NavLink>
+              <NavLink to="/updates" className={tab}>Updates<Badge n={me.updates} /></NavLink>
+              <NavLink to="/account" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>You</NavLink>
             </>
-          )}
+          ) : <Link to="/login" className={tab({})}>Sign in</Link>}
+          <Link to="/give" className={`btn min-h-[40px] gap-0 whitespace-pre px-4 py-1.5 ${inside ? "!hidden sm:!inline-flex" : ""}`}>Give<span className="hidden sm:inline"> something</span></Link>
         </nav>
       </div>
     </header>
@@ -45,10 +41,11 @@ export function Header() {
 
 function BottomNav() {
   const { status, me } = useSession();
-  if (status !== "in" || !me.community) return null;
+  if (status !== "in") return null;
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
-      <NavLink to="/browse" className={bottom}>Browse</NavLink>
+    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
+      <NavLink to="/" end className={bottom}>Browse</NavLink>
+      <NavLink to="/wanted" className={bottom}>Wanted</NavLink>
       <NavLink to="/give" className={bottom}>Give</NavLink>
       <NavLink to="/messages" className={bottom}>Messages<Badge n={me.unread} /></NavLink>
       <NavLink to="/account" className={bottom}>You</NavLink>
@@ -58,8 +55,9 @@ function BottomNav() {
 
 function Footer() {
   return (
-    <footer className="border-t border-line pb-20 sm:pb-0">
+    <footer className={`border-t border-line ${useSession().status === "in" ? "pb-20 sm:pb-0" : ""}`}>
       <div className="mx-auto flex max-w-6xl flex-wrap gap-x-7 gap-y-1 px-4 py-6 text-sm text-gray sm:px-6">
+        <Link className="link py-2" to="/help">How it works</Link>
         <Link className="link py-2" to="/rules">Rules and safety</Link>
         <Link className="link py-2" to="/privacy">Privacy</Link>
         <Link className="link py-2" to="/terms">Terms</Link>
@@ -81,19 +79,19 @@ export default function Layout() {
   );
 }
 
-/** Signed in, and (unless `anywhere`) in a community. */
+/** Signed in, and (unless `anywhere`) finished setting up. */
 export function Members({ anywhere }) {
   const { status, me, error, refresh, signOut } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const wasIn = useRef(false);
   if (status === "in") wasIn.current = true;
   if (status === "loading") return <Page><Loading /></Page>;
   // Someone who just signed out goes home. Someone who arrived signed out is asked to sign in.
   if (status === "out" && wasIn.current) return <Navigate to="/" replace />;
-  if (status === "out") return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
+  if (status === "out") return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />;
   if (status === "error") {
     return <Page narrow><Problem error={error} retry={refresh} /><button type="button" className="link mt-5" onClick={signOut}>Sign out</button></Page>;
   }
-  if (!anywhere && !me.community) return <Navigate to="/join" replace />;
+  if (!anywhere && !me.ready) return <Navigate to={`/welcome?next=${encodeURIComponent(pathname + search)}`} replace />;
   return <Outlet />;
 }

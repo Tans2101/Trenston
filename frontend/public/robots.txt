@@ -1,7 +1,6 @@
 User-agent: *
-Disallow: /browse
-Disallow: /item/
 Disallow: /messages
 Disallow: /account
+Disallow: /updates
 Disallow: /admin
-Disallow: /join
+Disallow: /welcome

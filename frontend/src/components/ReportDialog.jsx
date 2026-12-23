@@ -11,7 +11,7 @@ export default function ReportDialog({ open, onClose, kind, targetId }) {
   const act = useAction();
   const close = () => { setSent(false); setReason(""); setDetails(""); act.clear(); onClose(); };
   return (
-    <Dialog open={open} onClose={close} title={sent ? "Thanks, we'll look at it" : kind === "listing" ? "Report this item" : "Report this chat"}>
+    <Dialog open={open} onClose={close} title={sent ? "Thanks, we'll look at it" : kind === "conversation" ? "Report this chat" : "Report this post"}>
       {sent ? <><p className="text-gray">The other person isn't told who reported them.</p><button type="button" className="btn mt-5" onClick={close}>Close</button></> : (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api("/reports", { method: "POST", json: { kind, target_id: targetId, reason, details } }); setSent(true); }); }}>
           {kind === "conversation" && <p className="text-gray">The people who run this site will be able to read this chat.</p>}
@@ -21,7 +21,7 @@ export default function ReportDialog({ open, onClose, kind, targetId }) {
             </select></div>
           <div><label className="label" htmlFor="details">Details <span className="font-normal text-gray">(optional)</span></label>
             <textarea id="details" className="input min-h-[90px]" maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} /></div>
-          <p className="text-sm text-gray">In danger right now? Contact your school, building security or the police first.</p>
+          <p className="text-sm text-gray">In danger right now? Contact the police first. In the Philippines, call 911.</p>
           <Problem error={act.error} />
           <div className="flex gap-3"><button className="btn" type="submit" disabled={act.busy}>Send report</button><button type="button" className="btn btn-line" onClick={close}>Cancel</button></div>
         </form>

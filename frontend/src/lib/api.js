@@ -14,7 +14,7 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-export async function api(path, { method = "GET", json, form, signal } = {}) {
+export async function api(path, { method = "GET", json, form, signal, text } = {}) {
   const token = await tokenSource();
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -26,6 +26,7 @@ export async function api(path, { method = "GET", json, form, signal } = {}) {
     if (e.name === "AbortError") throw e;
     throw new ApiError("You seem to be offline. Check your connection and try again.", 0);
   }
+  if (text && res.ok) return res.text();
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(errorText(res.status, body), res.status);
   return body;

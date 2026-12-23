@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import PlacePicker from "@/components/PlacePicker";
+import ReportDialog from "@/components/ReportDialog";
+import { Dialog, Empty, Loading, Page, Problem, useAction } from "@/components/ui";
+import { api } from "@/lib/api";
+import { ago, distance } from "@/lib/format";
+import { usePlace } from "@/lib/place";
+import { useSession } from "@/lib/session";
+import { useLoad } from "@/lib/useLoad";
+
+function Form({ start, onDone }) {
+  const { me } = useSession();
+  const { place: looking } = usePlace();
+  const { data: options } = useLoad("/options");
+  const [f, setF] = useState({ title: start, note: "", category: "" });
+  const [place, setPlace] = useState(looking || me.place);
+  const act = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.run(async () => onDone(await api("/wanted", { method: "POST", json: { ...f, lat: place.lat, lng: place.lng, area: place.name } }))); }}>
+      <div><label className="label" htmlFor="w-title">What do you need?</label><input id="w-title" className="input" value={f.title} onChange={set("title")} required minLength={3} maxLength={80} placeholder="Scientific calculator" /></div>
+      <div><label className="label" htmlFor="w-note">What's it for? <span className="font-normal text-gray">(optional)</span></label><textarea id="w-note" className="input min-h-[80px]" value={f.note} onChange={set("note")} maxLength={400} /></div>
+      <div><label className="label" htmlFor="w-cat">Category</label><select id="w-cat" className="input" value={f.category} onChange={set("category")} required><option value="" disabled>Choose one</option>{options?.categories.map((c) => <option key={c}>{c}</option>)}</select></div>
+      <PlacePicker value={place} onChange={setPlace} />
+      <Problem error={act.error} />
+      <button className="btn" type="submit" disabled={act.busy || !place}>{act.busy ? "Posting" : "Post it"}</button>
+    </form>
+  );
+}
+
+export default function Wanted() {
+  const [params, setParams] = useSearchParams();
+  const { status, me } = useSession();
+  const { place, radius, query: at } = usePlace();
+  const query = new URLSearchParams({ ...at, ...(place && { radius }) }).toString();
+  const { data, error, reload } = useLoad(`/wanted?${query}`);
+  const [extra, setExtra] = useState({ items: [], more: null });
+  const [notice, setNotice] = useState("");
+  const [reporting, setReporting] = useState(null);
+  const act = useAction();
+  const start = params.get("new");
+  const open = start !== null && status === "in" && me.ready;
+  useEffect(() => { setExtra({ items: [], more: null }); }, [query, data]);
+  if (start !== null && status === "out") return <Navigate to={`/login?next=${encodeURIComponent(`/wanted?new=${encodeURIComponent(start)}`)}`} replace />;
+  if (start !== null && status === "in" && !me.ready) return <Navigate to={`/welcome?next=${encodeURIComponent(`/wanted?new=${encodeURIComponent(start)}`)}`} replace />;
+  const items = [...(data?.items || []), ...extra.items];
+  const more = extra.more ?? data?.more;
+  return (
+    <Page narrow>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div><h1 className="text-3xl sm:text-4xl">Wanted</h1><p className="mt-2 text-gray">Things people{place ? ` within ${radius} km of ${place.name.split(",")[0]}` : ""} could use. Got one spare?</p></div>
+        <button type="button" className="btn" onClick={() => setParams({ new: "" })}>Post what you need</button>
+      </div>
+      <p role="status" className={notice ? "mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3" : ""}>{notice}</p>
+      <div className="mt-7">
+        <Problem error={error || act.error} retry={error && reload} />
+        {!data && !error && <Loading />}
+        {data && !items.length && <Empty title="No one's asked for anything here yet"><p>Post something you need. People nearby will see it, and you'll hear when someone lists one.</p></Empty>}
+        <ul className="divide-y divide-line border-y border-line empty:hidden">
+          {items.map((w) => (
+            <li key={w.id} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="break-words text-lg">{w.title}</h2>
+                {w.note && <p className="mt-1 whitespace-pre-wrap break-words">{w.note}</p>}
+                <p className="mt-1 text-sm text-gray">{w.mine ? "You" : w.person.name}, {distance(w)}, {ago(w.created_at)}
+                  {!w.mine && status === "in" && me.ready && <button type="button" className="link ml-3 py-1" onClick={() => setReporting(w.id)}>Report</button>}</p>
+              </div>
+              {w.mine ? <button type="button" className="btn btn-line shrink-0" disabled={act.busy} onClick={() => act.run(async () => { await api(`/wanted/${w.id}`, { method: "DELETE" }); await reload(); })}>I found one</button>
+                : <Link className="btn btn-line shrink-0" to={`/give?wanted=${w.id}`}>I have one</Link>}
+            </li>
+          ))}
+        </ul>
+        {more && <button type="button" className="btn btn-line mt-8" disabled={act.busy} onClick={() => act.run(async () => { const p = await api(`/wanted?${query}&before=${encodeURIComponent(items[items.length - 1].created_at)}`); setExtra((x) => ({ items: [...x.items, ...p.items], more: p.more })); })}>Show more</button>}
+      </div>
+      <Dialog open={open} onClose={() => setParams({})} title="Post what you need">
+        <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "Posted. We'll tell you when someone lists one."); await reload(); }} />
+      </Dialog>
+      <ReportDialog open={!!reporting} onClose={() => setReporting(null)} kind="wanted" targetId={reporting} />
+    </Page>
+  );
+}

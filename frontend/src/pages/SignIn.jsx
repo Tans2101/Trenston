@@ -20,15 +20,17 @@ export default function SignInPage({ mode }) {
   const [params] = useSearchParams();
   const { status } = useSession();
   const next = safeNext(params.get("next"));
+  // Always through setup. It sends people straight on if they have already done it.
+  const to = `/welcome?next=${encodeURIComponent(next)}`;
   const keep = params.get("next") ? `?next=${encodeURIComponent(next)}` : "";
-  if (status === "in" || status === "error") return <Navigate to={next} replace />;
+  if (status === "in" || status === "error") return <Navigate to={to} replace />;
   return (
     <Page narrow>
       <h1 className="text-3xl sm:text-4xl">{mode === "up" ? "Create your account" : "Sign in"}</h1>
-      <p className="mb-8 mt-3 text-gray">{mode === "up" ? "Next, you'll enter your community's invite code." : "Welcome back."}</p>
+      <p className="mb-8 mt-3 text-gray">{mode === "up" ? "It's free, and so is everything on here." : "Welcome back."}</p>
       {DEV_AUTH ? <DevForm /> : mode === "up"
-        ? <SignUp routing="path" path="/sign-up" signInUrl={`/login${keep}`} forceRedirectUrl={next} signInForceRedirectUrl={next} />
-        : <SignIn routing="path" path="/login" signUpUrl={`/sign-up${keep}`} forceRedirectUrl={next} signUpForceRedirectUrl={next} />}
+        ? <SignUp routing="path" path="/sign-up" signInUrl={`/login${keep}`} forceRedirectUrl={to} signInForceRedirectUrl={to} />
+        : <SignIn routing="path" path="/login" signUpUrl={`/sign-up${keep}`} forceRedirectUrl={to} signUpForceRedirectUrl={to} />}
     </Page>
   );
 }

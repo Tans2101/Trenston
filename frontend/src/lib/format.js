@@ -12,8 +12,19 @@ export function ago(iso, now = Date.now()) {
 
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** "3 km away" once we know where the person is, otherwise the city. */
+export const distance = (x) => (x.km ? (x.km <= 1 ? "Within 1 km" : `${x.km} km away`) : x.area.split(",")[0]);
+
+export const pickupTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/** The value a datetime-local field wants, in the person's own time zone. */
+export function localInput(date) {
+  const d = new Date(date);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 /** Only ever go back to a page on this site after signing in. */
-export const safeNext = (path) => (/^\/(?![/\\])/.test(path || "") ? path : "/browse");
+export const safeNext = (path) => (/^\/(?![/\\])/.test(path || "") ? path : "/");
 
 export const REQUEST_LABEL = {
   pending: "Waiting for the giver", accepted: "Picked", declined: "Not this time", withdrawn: "Withdrawn",

@@ -47,6 +47,10 @@ CONDITIONS = ["Like new", "Good", "Worn but works", "Needs repair"]
 REPORT_REASONS = ["Not free or asking for money", "Banned or unsafe item", "Harassment", "Scam or fake", "No-show", "Other"]
 
 LISTING_DAYS = 30
+WANTED_DAYS = 30
 MAX_PHOTOS = 4
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 REPORTS_TO_HIDE = 3
+MAX_OPEN_ASKS = 6        # so nobody asks for everything on the board
+MAX_ALERTS = 10
+RADII = [2, 5, 10, 25, 50, 100]

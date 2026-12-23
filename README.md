@@ -1,11 +1,11 @@
-# Trenston giveaway board
+# Trenston
 
-People in one school or building give things away for free. Members post an item, others ask for it,
-the giver picks someone, they chat, meet at an agreed pickup spot and mark it collected.
+An open marketplace where everything is free. Anyone can browse by location. Members list things they
+don't need, others ask, the giver picks someone, they set a pickup in the chat and mark it collected.
 
 The previous product (the CEO operating system) is kept on the `archive/trenston-final` branch.
 
-- `backend/`: FastAPI and MongoDB. `server.py` holds the routes, `safety.py` the checks on what people write, `photos.py` the photo handling.
+- `backend/`: FastAPI and MongoDB. `server.py` holds the routes, `safety.py` the checks on what people write, `photos.py` the photo handling, `places.py` cities and distances, `helper.py` the optional AI photo check.
 - `frontend/`: React, Vite and Tailwind.
 
 ## Run it locally
@@ -21,6 +21,9 @@ Needs MongoDB on localhost. With `DEV_AUTH`, sign in by typing any name; `boss` 
     cd backend && python -m pytest
     cd frontend && yarn test
 
-## Starting a community
+## Running it
 
-Sign in with an email listed in `ADMIN_EMAILS`, open `/admin`, add the community and its pickup spots, then share the invite link.
+Admins are the emails in `ADMIN_EMAILS`. The queue, numbers and spreadsheet are at `/admin`.
+Reminders and expiry notices run inside the API every 10 minutes (`run_nudges`), so there is no separate job to host.
+
+City data is from [GeoNames](https://www.geonames.org/), CC BY 4.0.

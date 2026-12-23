@@ -1,56 +1,69 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import PlacePicker from "@/components/PlacePicker";
 import { Loading, Page, Problem, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { shrink } from "@/lib/photo";
+import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
-const BLANK = { title: "", description: "", category: "", condition: "", pickup_spot: "" };
+const BLANK = { title: "", description: "", category: "", condition: "" };
 
 export default function Give() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const wantedId = params.get("wanted") || "";
   const { me } = useSession();
+  const { place: looking } = usePlace();
   const navigate = useNavigate();
   const { data: options, error: optionsError, reload } = useLoad("/options");
   const { data: item, error: itemError } = useLoad(id ? `/listings/${id}` : null);
+  const { data: wanted } = useLoad(!id && wantedId ? `/wanted/${wantedId}` : null);
   const [form, setForm] = useState(BLANK);
   const [pics, setPics] = useState([]);
+  const [place, setPlace] = useState(looking || me.place);
+  const [help, setHelp] = useState("");
   const pick = useRef(null);
   const add = useAction();
   const save = useAction();
-  const spots = me.community.pickup_spots;
 
   useEffect(() => { if (item) setForm(Object.fromEntries(Object.keys(BLANK).map((k) => [k, item[k]]))); }, [item]);
   const latest = useRef(pics);
   latest.current = pics;
   useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
-
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  /** Fill in only what the person hasn't typed yet, and never block them. */
+  const draft = async (blob) => {
+    setHelp("Filling in the details from your photo");
+    try {
+      const body = new FormData();
+      body.append("file", blob, "photo.jpg");
+      const { draft: d, allowed } = await api("/listings/draft", { method: "POST", form: body });
+      if (d) setForm((f) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, f[k] || d[k]])));
+      setHelp(!allowed ? "This may be something you can't give here. Check the rules first." : d ? "We filled in what we could see. Check it before you post." : "");
+    } catch { setHelp(""); }
+  };
   const addPhotos = (e) => {
     const files = [...e.target.files];
     e.target.value = "";
     add.run(async () => {
       const room = options.max_photos - pics.length;
-      const ready = await Promise.all(files.slice(0, room).map(async (f) => {
-        const blob = await shrink(f);
-        return { blob, url: URL.createObjectURL(blob) };
-      }));
+      const ready = await Promise.all(files.slice(0, room).map(async (f) => { const blob = await shrink(f); return { blob, url: URL.createObjectURL(blob) }; }));
+      const first = !pics.length;
       setPics((p) => [...p, ...ready]);
+      if (first && ready.length && options.photo_help) draft(ready[0].blob);
       if (files.length > room) throw new Error(`You can add up to ${options.max_photos} photos.`);
     });
   };
   const submit = (e) => {
     e.preventDefault();
     save.run(async () => {
-      if (id) {
-        await api(`/listings/${id}`, { method: "PUT", json: form });
-        navigate(`/item/${id}`);
-        return;
-      }
+      if (id) { await api(`/listings/${id}`, { method: "PUT", json: form }); navigate(`/item/${id}`); return; }
       if (!pics.length) throw new Error("Add at least one photo, so people can see what it is.");
       const body = new FormData();
-      Object.entries(form).forEach(([k, v]) => body.append(k, v));
+      Object.entries({ ...form, lat: place.lat, lng: place.lng, area: place.name, wanted_id: wantedId }).forEach(([k, v]) => body.append(k, v));
       pics.forEach((p, i) => body.append("files", p.blob, `photo-${i + 1}.jpg`));
       const made = await api("/listings", { method: "POST", form: body });
       navigate(`/item/${made.id}`);
@@ -61,19 +74,19 @@ export default function Give() {
   if (!options || (id && !item)) return <Page narrow><Loading /></Page>;
   if (id && !item.mine) return <Page narrow><Problem error="Only the giver can edit this item." /></Page>;
 
-  const Choice = ({ k, label, list }) => (
+  const choice = (k, label, list) => (
     <div>
       <label className="label" htmlFor={k}>{label}</label>
       <select id={k} className="input" value={form[k]} onChange={set(k)} required>
-        <option value="" disabled>Choose one</option>
-        {list.map((x) => <option key={x}>{x}</option>)}
+        <option value="" disabled>Choose one</option>{list.map((x) => <option key={x}>{x}</option>)}
       </select>
     </div>
   );
   return (
     <Page narrow>
       <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "Give something"}</h1>
-      <p className="mt-3 text-gray">Clean, working and safe things only. <Link className="link" to="/rules">What you can't give</Link></p>
+      <p className="mt-3 text-gray">Clean, safe things only. <Link className="link" to="/rules" target="_blank">What you can't give</Link></p>
+      {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} is looking for: <span className="font-semibold">{wanted.title}</span>. We'll tell them when you post.</p>}
       <form className="mt-8 space-y-6" onSubmit={submit}>
         {!id && (
           <fieldset>
@@ -92,7 +105,8 @@ export default function Give() {
               )}
             </div>
             <input ref={pick} type="file" accept="image/*" multiple hidden onChange={addPhotos} data-testid="photos" />
-            <div className="mt-3"><Problem error={add.error} /></div>
+            <p className="mt-2 text-sm font-medium text-navy" role="status">{help}</p>
+            <Problem error={add.error} />
           </fieldset>
         )}
         <div>
@@ -103,14 +117,42 @@ export default function Give() {
           <label className="label" htmlFor="description">Anything to know? <span className="font-normal text-gray">(optional)</span></label>
           <textarea id="description" className="input min-h-[110px]" value={form.description} onChange={set("description")} maxLength={1000} placeholder="Size, age, marks or missing parts" />
         </div>
-        <div className="grid gap-6 sm:grid-cols-2">
-          {Choice({ k: "category", label: "Category", list: options.categories })}
-          {Choice({ k: "condition", label: "Condition", list: options.conditions })}
-        </div>
-        {Choice({ k: "pickup_spot", label: "Pickup spot", list: spots })}
+        <div className="grid gap-6 sm:grid-cols-2">{choice("category", "Category", options.categories)}{choice("condition", "Condition", options.conditions)}</div>
+        {!id && <div><PlacePicker value={place} onChange={setPlace} label="Where is it?" /><p className="mt-1.5 text-sm text-gray">Others see the city and a rough distance, never your address.</p></div>}
         <Problem error={save.error} />
-        <button className="btn" type="submit" disabled={save.busy || add.busy}>{save.busy ? "Saving" : id ? "Save changes" : "Post it"}</button>
+        <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Post it"}</button>
       </form>
+      {id && <EditPhotos item={item} most={options.max_photos} />}
     </Page>
+  );
+}
+
+function EditPhotos({ item, most }) {
+  const [list, setList] = useState(item.photos);
+  const pick = useRef(null);
+  const act = useAction();
+  const add = (e) => {
+    const files = [...e.target.files].slice(0, most - list.length);
+    e.target.value = "";
+    act.run(async () => {
+      const body = new FormData();
+      for (const f of files) body.append("files", await shrink(f), "photo.jpg");
+      setList((await api(`/listings/${item.id}/photos`, { method: "POST", form: body })).photos);
+    });
+  };
+  return (
+    <section className="mt-12 border-t border-line pt-7">
+      <h2 className="text-xl">Photos</h2><p className="mt-1 text-gray">These save straight away.</p>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {list.map((src, i) => (
+          <div key={src} className="relative aspect-square bg-mist"><img src={src} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+            {list.length > 1 && <button type="button" className="absolute inset-x-0 bottom-0 min-h-[40px] bg-white/95 text-sm font-medium" aria-label={`Remove photo ${i + 1}`} disabled={act.busy}
+              onClick={() => act.run(async () => setList((await api(`/listings/${item.id}/photos/${i}`, { method: "DELETE" })).photos))}>Remove</button>}</div>
+        ))}
+        {list.length < most && <button type="button" className="aspect-square border-2 border-dashed border-[#8A8A86] p-3 font-medium hover:border-navy hover:bg-navy-soft" disabled={act.busy} onClick={() => pick.current.click()}>{act.busy ? "Saving" : "Add photo"}</button>}
+      </div>
+      <input ref={pick} type="file" accept="image/*" multiple hidden onChange={add} data-testid="more-photos" />
+      <div className="mt-3"><Problem error={act.error} /></div>
+    </section>
   );
 }

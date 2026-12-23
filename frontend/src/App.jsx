@@ -5,12 +5,14 @@ import Account from "@/pages/Account";
 import Admin from "@/pages/Admin";
 import Browse from "@/pages/Browse";
 import Give from "@/pages/Give";
-import Home from "@/pages/Home";
+import Help from "@/pages/Help";
 import Item from "@/pages/Item";
-import Join from "@/pages/Join";
 import Messages, { Conversation } from "@/pages/Messages";
 import { Privacy, Rules, Terms } from "@/pages/Policies";
 import SignInPage from "@/pages/SignIn";
+import Updates from "@/pages/Updates";
+import Wanted from "@/pages/Wanted";
+import Welcome from "@/pages/Welcome";
 
 const NotFound = () => (
   <Page narrow><h1 className="text-3xl">Page not found</h1><p className="mt-3 text-gray">The link may be old. <Link className="link" to="/">Go to the home page</Link></p></Page>
@@ -22,21 +24,23 @@ export default function App() {
       <ScrollTop />
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<Home />} />
+          <Route index element={<Browse />} />
+          <Route path="item/:id" element={<Item />} />
+          <Route path="wanted" element={<Wanted />} />
+          <Route path="help" element={<Help />} />
           <Route path="login/*" element={<SignInPage mode="in" />} />
           <Route path="sign-up/*" element={<SignInPage mode="up" />} />
           <Route path="rules" element={<Rules />} />
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
           <Route element={<Members anywhere />}>
-            <Route path="join/:code?" element={<Join />} />
-            <Route path="account" element={<Account />} />
+            <Route path="welcome" element={<Welcome />} />
             <Route path="admin" element={<Admin />} />
           </Route>
           <Route element={<Members />}>
-            <Route path="browse" element={<Browse />} />
+            <Route path="account" element={<Account />} />
+            <Route path="updates" element={<Updates />} />
             <Route path="give" element={<Give />} />
-            <Route path="item/:id" element={<Item />} />
             <Route path="item/:id/edit" element={<Give />} />
             <Route path="messages" element={<Messages />} />
             <Route path="messages/:id" element={<Conversation />} />

@@ -5,10 +5,12 @@ import pytest
 from PIL import Image
 
 import config
+import helper
 import photos
+import places
 import safety
 import server
-from conftest import Person, jpeg
+from conftest import CEBU, MAKATI, TAGUIG, jpeg
 
 
 def ask(p, item, expect=201):
@@ -31,8 +33,9 @@ def test_full_handover(town):
     assert ben.get("/listings")["items"] == []
     assert ana.get("/me")["given"] == 1 and ben.get("/me")["received"] == 1
     assert cai.get(f"/requests/{r2['id']}")["status"] == "closed"
-    c = town.boss.get("/admin/overview")["communities"][0]
+    c = town.boss.get("/admin/overview")
     assert (c["members"], c["posted"], c["collected"]) == (3, 1, 1)
+    assert town.client.get("/api/totals").json()["collected"] == 1
 
 
 def test_no_show_puts_item_back(town):
@@ -45,17 +48,40 @@ def test_no_show_puts_item_back(town):
     assert ana.get(f"/listings/{item['id']}")["status"] == "reserved"
 
 
-def test_other_communities_cannot_see_or_ask(town):
+def test_anyone_can_look_but_only_members_can_act(town):
+    item = town.person("ana").give()
+    c = town.client
+    seen = c.get("/api/listings").json()["items"]
+    assert seen[0]["id"] == item["id"] and seen[0]["area"] == "Taguig, Philippines"
+    assert c.get(f"/api/listings/{item['id']}").status_code == 200
+    assert "place" not in seen[0] and "place" not in c.get(f"/api/listings/{item['id']}").json()   # exact point stays private
+    assert c.post(f"/api/listings/{item['id']}/requests", json={"message": "hi"}).status_code == 401
+    new = town.person("zed", ready=False)
+    new.post(f"/listings/{item['id']}/requests", {"message": "hi"}, 409)
+    new.post("/welcome", {"allowed": True, "rules": True}, 422)                 # no place yet
+    new.call("PATCH", "/me", 200, json={"place": {"name": "abc", "lat": 14.5, "lng": 121.0}})
+    new.post("/welcome", {"allowed": False, "rules": True}, 422)
+    new.post("/welcome", {"allowed": True, "rules": True}, 200)
+
+
+def test_distance(town):
     ana = town.person("ana")
-    item = ana.give()
-    other = town.boss.post("/admin/communities", {"name": "Condo", "pickup_spots": ["Lobby"]}, 201)
-    dan = town.person("dan", join=False)
-    dan.get("/listings", 409)
-    dan.post("/join", {"code": other["code"], "allowed": True, "rules": True}, 200)
-    assert dan.get("/listings")["items"] == []
-    dan.get(f"/listings/{item['id']}", 404)
-    ask(dan, item, 404)
-    dan.post(f"/blocks/{ana.id}", expect=404)
+    ana.give("Lamp here")
+    ana.give("Lamp in Makati", at=MAKATI)
+    ana.give("Lamp in Cebu", at=CEBU)
+
+    def near(radius):
+        got = town.client.get(f"/api/listings?lat={TAGUIG[0]}&lng={TAGUIG[1]}&radius={radius}").json()["items"]
+        return [(i["title"], i["km"]) for i in got]
+    assert [t for t, _ in near(2)] == ["Lamp here"]
+    assert [t for t, _ in near(10)] == ["Lamp in Makati", "Lamp here"] and near(10)[0][1] in (5, 6)
+    assert len(town.client.get("/api/listings").json()["items"]) == 3
+    assert places.search("taguig")[0]["name"] == "Taguig, Philippines"
+    assert places.search("são paulo") == places.search("sao paulo") != []
+    assert places.nearest(48.8566, 2.3522)["name"].endswith("France")
+    assert places.tidy_place("Paris, France", 48.8566, 2.3522)["name"] == "Paris, France"
+    assert places.tidy_place("Paris, France", 14.52, 121.08)["name"] == "Taguig, Philippines"
+    assert places.nearest(14.5511, 121.0509)["lat"] == 14.55                    # blurred
 
 
 def test_strangers_cannot_touch_a_conversation_or_item(town):
@@ -93,9 +119,9 @@ def test_risky_items_wait_for_review(town):
     assert item["status"] == "in_review" and ben.get("/listings")["items"] == []
     ben.get(f"/listings/{item['id']}", 404)
     # Editing the word out doesn't skip the queue.
-    body = dict(title="Kitchen set", description="", category="Other", condition="Good", pickup_spot="Library")
+    body = dict(title="Kitchen set", description="", category="Other", condition="Good")
     assert ana.call("PUT", f"/listings/{item['id']}", 200, json=body)["status"] == "in_review"
-    town.boss.post(f"/admin/listings/{item['id']}/approve", expect=200)
+    town.boss.post(f"/admin/posts/listing/{item['id']}/approve", expect=200)
     assert len(ben.get("/listings")["items"]) == 1
 
 
@@ -114,7 +140,7 @@ def test_three_reports_hide_an_item_until_cleared(town):
         p.post("/reports", {"kind": "listing", "target_id": item["id"], "reason": "Scam or fake"}, 201)
     assert others[3].get("/listings")["items"] == []
     assert len(town.boss.get("/admin/queue")["reports"]) == 3
-    town.boss.post(f"/admin/listings/{item['id']}/approve", expect=200)
+    town.boss.post(f"/admin/posts/listing/{item['id']}/approve", expect=200)
     assert len(others[3].get("/listings")["items"]) == 1
     assert town.boss.get("/admin/queue")["reports"] == []
 
@@ -132,17 +158,6 @@ def test_admin_is_hidden_from_members(town):
     ana.get("/admin/overview", 404)
     ana.get("/admin/queue", 404)
     ana.post(f"/admin/users/{town.boss.id}/ban", expect=404)
-
-
-def test_joining_needs_code_consent_and_domain(town):
-    p = town.person("zoe", join=False)
-    p.post("/join", {"code": "WRONG", "allowed": True, "rules": True}, 404)
-    p.post("/join", {"code": town.code, "allowed": False, "rules": True}, 422)
-    town.boss.call("PUT", f"/admin/communities/{town.id}", 200,
-                   json={"name": "Test School", "pickup_spots": ["Main gate"], "email_domains": ["@school.edu"]})
-    p.post("/join", {"code": town.code, "allowed": True, "rules": True}, 403)
-    town.boss.post(f"/admin/communities/{town.id}/new-code", expect=200)
-    p.post("/join", {"code": town.code, "allowed": True, "rules": True}, 404)
 
 
 def test_photo_location_is_stripped():
@@ -185,9 +200,9 @@ def test_search_limits_and_names(town):
     assert len(found) == 1 and found[0]["giver"]["name"] == "Ana S."
     assert ben.get("/listings?q=.*")["items"] == []                             # search text isn't a pattern
     ben.call("PATCH", "/me", 422, json={"name": "0917 123 4567"})
-    items = [ana.give(f"Item {i}") for i in range(16)]
+    items = [ana.give(f"Item {i}") for i in range(7)]
     codes = [ben.call("POST", f"/listings/{i['id']}/requests", json={"message": "hi"}) for i in items]
-    assert "detail" in codes[-1] and "id" in codes[0]
+    assert "requests waiting" in codes[-1]["detail"] and all("id" in c for c in codes[:6])
 
 
 def test_delete_account_cleans_up(town):
@@ -209,3 +224,133 @@ def test_signed_out_is_refused(client):
 def test_dev_sign_in_is_off_in_production(client, monkeypatch):
     monkeypatch.setattr(config, "DEV_AUTH", False)
     assert client.get("/api/me", headers={"Authorization": "Bearer dev:boss"}).status_code == 401
+
+
+def set_row(town, coll, _id, **values):
+    async def go():
+        await getattr(server.db, coll).update_one({"_id": _id}, {"$set": values})
+    town.client.portal.call(go)
+
+
+def texts(p):
+    return [u["text"] for u in p.get("/updates")]
+
+
+def test_wanted_posts_and_answers(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    w = ben.post("/wanted", {"title": "Scientific calculator", "category": "Books and school", "lat": TAGUIG[0], "lng": TAGUIG[1]}, 201)
+    assert ana.get("/wanted")["items"][0]["person"]["name"] == "Ben" and town.client.get("/api/wanted").status_code == 200
+    ana.give("Casio calculator", wanted_id=w["id"])
+    assert any("for your wanted post" in t for t in texts(ben))
+    ana.call("DELETE", f"/wanted/{w['id']}", 404)
+    ben.call("DELETE", f"/wanted/{w['id']}", 200)
+    assert ana.get("/wanted")["items"] == []
+    ben.post("/wanted", {"title": "Phone, will pay PHP 500", "category": "Electronics", "lat": 1, "lng": 1}, 422)
+    held = ben.post("/wanted", {"title": "Cough medicine", "category": "Other", "lat": 14.5, "lng": 121}, 201)
+    assert held["status"] == "in_review" and ana.get("/wanted")["items"] == []
+    town.boss.post(f"/admin/posts/wanted/{held['id']}/remove", expect=200)
+
+
+def test_alerts_match_words_category_and_distance(town):
+    ana, ben, cai = (town.person(n) for n in ("ana", "ben", "cai"))
+    here = {"name": "abc", "lat": TAGUIG[0], "lng": TAGUIG[1]}
+    ben.post("/alerts", {"words": "chair", "radius": 10, "place": here}, 201)
+    ben.post("/alerts", {"words": "chair", "radius": 25, "place": here}, 409)
+    cai.post("/alerts", {"words": "", "category": "Furniture", "radius": 10, "place": here}, 201)
+    ana.give("Wooden chair", category="Furniture")
+    ana.give("Chair in Cebu", category="Furniture", at=CEBU)
+    ana.give("Desk", category="Furniture")
+    assert texts(ben) == ["Just listed near you: Wooden chair"]
+    assert len(texts(cai)) == 2 and texts(ana) == []
+    assert ben.get("/me")["updates"] == 0                                       # opening the page marks them read
+
+
+def picked(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    item = ana.give()
+    r = ask(ben, item)
+    ana.post(f"/requests/{r['id']}/accept", expect=200)
+    return ana, ben, item, r["id"]
+
+
+def test_pickup_time_no_show_and_thanks(town):
+    ana, ben, item, rid = picked(town)
+    soon = (server.now() + timedelta(hours=2)).isoformat()
+    ana.call("PUT", f"/requests/{rid}/pickup", 422, json={"at": "2020-01-01T00:00:00Z", "where": "Mall"})
+    ana.call("PUT", f"/requests/{rid}/pickup", 200, json={"at": soon, "where": "SM Aura, main entrance"})
+    assert ben.get(f"/requests/{rid}")["pickup"]["where"] == "SM Aura, main entrance"
+    ana.post(f"/requests/{rid}/release", {"no_show": True}, 409)                # too early to call it
+    set_row(town, "requests", rid, pickup_at=server.now() - timedelta(hours=1))
+    ana.post(f"/requests/{rid}/release", {"no_show": True}, 200)
+    other = ana.give("Chair")
+    ask(ben, other)
+    assert ana.get(f"/listings/{other['id']}")["requests"][0]["person"]["missed"] == 1
+    r2 = ana.get(f"/listings/{other['id']}")["requests"][0]["id"]
+    ben.post(f"/requests/{r2}/thanks", {"message": "Thanks!"}, 409)
+    ana.post(f"/requests/{r2}/accept", expect=200)
+    ben.post(f"/requests/{r2}/collected", expect=200)
+    ana.post(f"/requests/{r2}/thanks", {"message": "Thanks!"}, 404)
+    ben.post(f"/requests/{r2}/thanks", {"message": "Thanks!"}, 200)
+    ben.post(f"/requests/{r2}/thanks", {"message": "Again"}, 409)
+    assert ana.get(f"/requests/{r2}")["thanks"] == "Thanks!"
+
+
+def test_nudges_are_sent_once(town):
+    ana, ben, item, rid = picked(town)
+    waiting = ana.give("Table")
+    ask(ben, waiting)
+    texts(ana), texts(ben)
+
+    def run():
+        before = {p: len(p.get("/updates")) for p in (ana, ben)}
+        town.client.portal.call(server.run_nudges)
+        return [[u["text"] for u in p.get("/updates")][:len(p.get("/updates")) - before[p]] for p in (ana, ben)]
+    assert run() == [[], []]
+    ana.call("PUT", f"/requests/{rid}/pickup", 200, json={"at": (server.now() + timedelta(hours=1)).isoformat(), "where": "Mall"})
+    assert run() == [["Pickup coming up: Desk lamp"]] * 2 and run() == [[], []]
+    set_row(town, "requests", rid, pickup_at=server.now() - timedelta(hours=5))
+    assert run() == [["Was this collected?: Desk lamp"]] * 2 and run() == [[], []]
+    set_row(town, "listings", waiting["id"], expires_at=server.now() + timedelta(days=2))
+    assert run()[0] == ["This comes down in 3 days unless you renew it: Table"] and run() == [[], []]
+
+
+def test_photo_editing(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    item = ana.give()
+    ana.call("DELETE", f"/listings/{item['id']}/photos/0", 409)                 # never zero photos
+    more = [("files", ("b.jpg", jpeg(), "image/jpeg"))]
+    ben.call("POST", f"/listings/{item['id']}/photos", 404, files=more)
+    assert len(ana.call("POST", f"/listings/{item['id']}/photos", 200, files=more * 3)["photos"]) == 4
+    ana.call("POST", f"/listings/{item['id']}/photos", 422, files=more)
+    assert len(ana.call("DELETE", f"/listings/{item['id']}/photos/1", 200)["photos"]) == 3
+
+
+def test_photo_helper(town, monkeypatch):
+    ana, ben = town.person("ana"), town.person("ben")
+    up = {"file": ("a.jpg", jpeg(), "image/jpeg")}
+    assert ana.call("POST", "/listings/draft", 200, files=up) == {"draft": None, "allowed": True}   # no key: form still works
+    answer = {"title": "Lamp", "description": "Green.", "category": "Home and kitchen", "condition": "Good", "allowed": True}
+
+    async def look(*_):
+        return answer
+    monkeypatch.setattr(helper, "look", look)
+    assert ana.call("POST", "/listings/draft", 200, files=up)["draft"]["title"] == "Lamp"
+    answer["allowed"] = False
+    assert ana.call("POST", "/listings/draft", 200, files=up) == {"draft": None, "allowed": False}
+    assert ana.give("Innocent title")["status"] == "in_review"
+    assert ben.get("/listings")["items"] == []
+
+
+def test_admin_report_log_and_own_data(town):
+    ana, ben, item, rid = picked(town)
+    ana.give("=HYPERLINK(1)")
+    town.boss.post(f"/admin/users/{town.boss.id}/ban", expect=409)
+    town.boss.post(f"/admin/posts/listing/{item['id']}/remove", expect=200)
+    assert town.boss.get("/admin/overview")["log"][0]["action"] == "Removed"
+    assert any("breaking the rules" in t for t in texts(ana))
+    sheet = town.client.get("/api/admin/items.csv", headers=town.boss.h).text
+    assert "'=HYPERLINK" in sheet and "example.com" not in sheet
+    ana.get("/admin/items.csv", 404)
+    mine = ben.get("/me/data")
+    assert mine["account"]["email"] == "ben@example.com" and mine["requests"][0]["message"] == "Could I have this?"
+    assert ana.id not in str(mine)

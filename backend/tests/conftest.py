@@ -12,8 +12,12 @@ from fastapi.testclient import TestClient
 from mongomock_motor import AsyncMongoMockClient
 from PIL import Image
 
+import helper
 import photos
 import server
+
+
+TAGUIG, MAKATI, CEBU = (14.5243, 121.0792), (14.5503, 121.0327), (10.3167, 123.8907)
 
 
 def jpeg(**save):
@@ -35,8 +39,8 @@ class Person:
     def get(self, p, expect=200): return self.call("GET", p, expect)
     def post(self, p, json=None, expect=None): return self.call("POST", p, expect, json=json)
 
-    def give(self, title="Desk lamp", expect=201, photo=None, **over):
-        data = dict(title=title, description="Works fine", category="Home and kitchen", condition="Good", pickup_spot="Main gate", **{})
+    def give(self, title="Desk lamp", expect=201, photo=None, at=TAGUIG, **over):
+        data = dict(title=title, description="Works fine", category="Home and kitchen", condition="Good", lat=at[0], lng=at[1])
         data.update(over)
         return self.call("POST", "/listings", expect, data=data, files=[("files", ("a.jpg", photo or jpeg(), "image/jpeg"))])
 
@@ -50,18 +54,17 @@ def client(monkeypatch, tmp_path):
         database = AsyncMongoMockClient(tz_aware=True)["t"]
     monkeypatch.setattr(server, "db", database)
     monkeypatch.setattr(photos, "LOCAL_DIR", tmp_path)
+    monkeypatch.setattr(helper, "KEY", "")
     with TestClient(server.app) as c:
         yield c
 
 
 @pytest.fixture
 def town(client):
-    boss = Person(client, "boss")
-    made = boss.post("/admin/communities", {"name": "Test School", "pickup_spots": ["Main gate", "Library"]}, 201)
-
-    def person(name, join=True):
+    def person(name, ready=True, at=TAGUIG):
         p = Person(client, name)
-        if join:
-            p.post("/join", {"code": made["code"], "allowed": True, "rules": True}, 200)
+        if ready:
+            p.call("PATCH", "/me", 200, json={"place": {"name": "x" * 3, "lat": at[0], "lng": at[1]}})
+            p.post("/welcome", {"allowed": True, "rules": True}, 200)
         return p
-    return type("Town", (), {"boss": boss, "person": staticmethod(person), "code": made["code"], "client": client, "id": made["id"]})
+    return type("Town", (), {"boss": Person(client, "boss"), "person": staticmethod(person), "client": client})

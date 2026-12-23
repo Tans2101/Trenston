@@ -1,11 +1,12 @@
-"""Give things away for free, inside one trusted community at a time."""
+"""An open marketplace where everything is free."""
 from __future__ import annotations
 
 import asyncio
+import csv
 import html
+import io
 import logging
 import re
-import secrets
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -21,7 +22,9 @@ from pymongo.errors import DuplicateKeyError
 
 import auth
 import config
+import helper
 import photos
+import places
 import safety
 
 log = logging.getLogger("giveaway")
@@ -51,17 +54,25 @@ def tidy(value: str) -> str:
 
 async def ensure_indexes() -> None:
     await db.users.create_index("email")
-    await db.communities.create_index("code", unique=True)
-    await db.listings.create_index([("community_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)])
+    await db.listings.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
+    await db.listings.create_index([("status", ASCENDING), ("place.lat", ASCENDING), ("place.lng", ASCENDING)])
     await db.listings.create_index([("giver_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.wanted.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
+    await db.wanted.create_index("user_id")
+    await db.alerts.create_index("user_id")
+    await db.alerts.create_index([("place.lat", ASCENDING), ("place.lng", ASCENDING)])
     await db.requests.create_index([("listing_id", ASCENDING), ("requester_id", ASCENDING)], unique=True)
     await db.requests.create_index([("requester_id", ASCENDING), ("updated_at", DESCENDING)])
     await db.requests.create_index([("giver_id", ASCENDING), ("updated_at", DESCENDING)])
+    await db.requests.create_index([("status", ASCENDING), ("pickup_at", ASCENDING)])
     await db.messages.create_index([("request_id", ASCENDING), ("created_at", ASCENDING)])
     await db.reports.create_index([("target_id", ASCENDING), ("reporter_id", ASCENDING)], unique=True)
     await db.reports.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
     await db.blocks.create_index([("blocker_id", ASCENDING), ("blocked_id", ASCENDING)], unique=True)
     await db.blocks.create_index("blocked_id")
+    await db.missed.create_index("about_id")
+    await db.updates.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.updates.create_index("created_at", expireAfterSeconds=60 * 86400)
     await db.limits.create_index("expires_at", expireAfterSeconds=0)
 
 
@@ -81,7 +92,7 @@ async def limit(user_id: str, action: str, most: int, hours: int = 24) -> None:
 async def _send_email(to: str, subject: str, line: str, path: str) -> None:
     link = config.APP_URL + path
     body = (f"<p>{html.escape(line)}</p><p><a href=\"{html.escape(link)}\">Open it on Trenston</a></p>"
-            "<p style=\"color:#555\">Meet at a public pickup spot in your community, and never pay for an item here.</p>")
+            "<p style=\"color:#555\">Meet in a public place, and never pay for an item here.</p>")
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post("https://api.resend.com/emails", json={
@@ -93,13 +104,14 @@ async def _send_email(to: str, subject: str, line: str, path: str) -> None:
         log.warning("email failed: %s", type(exc).__name__)
 
 
-async def notify(user_id: str, subject: str, line: str, path: str) -> None:
-    """Email in the background. A slow or broken email service never blocks the person."""
-    if not (config.RESEND_API_KEY and config.SENDER_EMAIL):
+async def notify(user_id: str, line: str, path: str, email: bool = True) -> None:
+    """Always leaves an update inside the app. Email is a bonus, sent in the background."""
+    await db.updates.insert_one({"_id": new_id(), "user_id": user_id, "text": line, "path": path, "read": False, "created_at": now()})
+    if not (email and config.RESEND_API_KEY and config.SENDER_EMAIL):
         return
     user = await db.users.find_one({"_id": user_id})
     if user and user.get("email") and user.get("email_updates", True):
-        task = asyncio.create_task(_send_email(user["email"], subject, line, path))
+        task = asyncio.create_task(_send_email(user["email"], line, line, path))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
 
@@ -119,7 +131,7 @@ async def signed_in(authorization: Optional[str] = Header(None)) -> dict:
         profile = ({"email": f"{token[4:]}@example.com", "email_verified": True, "name": token[4:].title()}
                    if dev else await auth.fetch_profile(user_id))
         await db.users.update_one({"_id": user_id}, {"$setOnInsert": {
-            **profile, "community_id": None, "banned": False, "email_updates": True, "created_at": now()}}, upsert=True)
+            **profile, "place": None, "agreed_at": None, "banned": False, "email_updates": True, "created_at": now()}}, upsert=True)
         user = await db.users.find_one({"_id": user_id})
     if user.get("banned"):
         raise HTTPException(403, "This account has been removed for breaking the rules.")
@@ -127,9 +139,14 @@ async def signed_in(authorization: Optional[str] = Header(None)) -> dict:
 
 
 async def member(user: dict = Depends(signed_in)) -> dict:
-    if not user.get("community_id"):
-        raise HTTPException(409, "Join a community first.")
+    if not user.get("agreed_at"):
+        raise HTTPException(409, "Finish setting up your account first.")
     return user
+
+
+async def visitor(authorization: Optional[str] = Header(None)) -> dict:
+    """Anyone can look. Signed-out visitors get an empty person."""
+    return await signed_in(authorization) if authorization else {"_id": ""}
 
 
 async def admin(user: dict = Depends(signed_in)) -> dict:
@@ -154,36 +171,41 @@ def short_name(user: Optional[dict]) -> str:
 
 async def people(ids) -> dict[str, dict]:
     ids = list(set(ids))
-    rows = await db.users.find({"_id": {"$in": ids}}).to_list(len(ids) or 1)
-    given = await db.listings.aggregate([
-        {"$match": {"giver_id": {"$in": ids}, "status": "collected"}},
-        {"$group": {"_id": "$giver_id", "n": {"$sum": 1}}}]).to_list(None)
-    counts = {g["_id"]: g["n"] for g in given}
-    known = {u["_id"]: u for u in rows}
-    return {i: {"id": i, "name": short_name(known.get(i)), "given": counts.get(i, 0)} for i in ids}
+    known = {u["_id"]: u for u in await db.users.find({"_id": {"$in": ids}}).to_list(len(ids) or 1)}
+
+    async def tally(coll, field: str, extra: dict) -> dict[str, int]:
+        rows = await coll.aggregate([{"$match": {field: {"$in": ids}, **extra}},
+                                     {"$group": {"_id": f"${field}", "n": {"$sum": 1}}}]).to_list(None)
+        return {r["_id"]: r["n"] for r in rows}
+
+    given = await tally(db.listings, "giver_id", {"status": "collected"})
+    received = await tally(db.requests, "requester_id", {"status": "collected"})
+    missed = await tally(db.missed, "about_id", {})
+    return {i: {"id": i, "name": short_name(known.get(i)), "given": given.get(i, 0), "received": received.get(i, 0),
+                "missed": missed.get(i, 0)} for i in ids}
 
 
-def listing_out(row: dict, who: dict[str, dict]) -> dict:
-    return {
+def listing_out(row: dict, who: dict[str, dict], spot: Optional[dict] = None) -> dict:
+    out = {
         "id": row["_id"], "title": row["title"], "description": row["description"], "category": row["category"],
-        "condition": row["condition"], "pickup_spot": row["pickup_spot"], "status": row["status"],
+        "condition": row["condition"], "area": row["place"]["name"], "status": row["status"],
         "photos": [photos.url(k) for k in row["photos"]], "created_at": row["created_at"],
         "expires_at": row["expires_at"], "giver": who.get(row["giver_id"]),
     }
+    if spot:
+        out["km"] = max(1, round(places.km(spot["lat"], spot["lng"], row["place"]["lat"], row["place"]["lng"])))
+    return out
 
 
 async def visible_listing(listing_id: str, user: dict) -> dict:
     row = await db.listings.find_one({"_id": listing_id})
     if not row or row["status"] == "removed":
         raise HTTPException(404, "This item is no longer here.")
-    if row["giver_id"] == user["_id"] or is_admin(user):
+    uid = user["_id"]
+    if uid and (row["giver_id"] == uid or is_admin(user) or await db.requests.find_one(
+            {"listing_id": listing_id, "requester_id": uid, "status": {"$in": ["accepted", "collected"]}})):
         return row
-    mine = await db.requests.find_one({"listing_id": listing_id, "requester_id": user["_id"],
-                                       "status": {"$in": ["accepted", "collected"]}})
-    if mine:
-        return row
-    if (row["community_id"] != user.get("community_id") or row["status"] not in OPEN
-            or row["expires_at"] < now() or row["giver_id"] in await hidden_from(user["_id"])):
+    if row["status"] not in OPEN or row["expires_at"] < now() or (uid and row["giver_id"] in await hidden_from(uid)):
         raise HTTPException(404, "This item is no longer here.")
     return row
 
@@ -235,12 +257,26 @@ async def health():
 @api.get("/options")
 async def options():
     return {"categories": config.CATEGORIES, "conditions": config.CONDITIONS, "report_reasons": config.REPORT_REASONS,
-            "max_photos": config.MAX_PHOTOS}
+            "max_photos": config.MAX_PHOTOS, "radii": config.RADII, "photo_help": bool(helper.KEY)}
 
 
-async def community_out(community_id: Optional[str]) -> Optional[dict]:
-    c = await db.communities.find_one({"_id": community_id}) if community_id else None
-    return c and {"id": c["_id"], "name": c["name"], "pickup_spots": c["pickup_spots"]}
+class PlaceIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+    def clean(self) -> dict:
+        return places.tidy_place(self.name, self.lat, self.lng)
+
+
+@api.get("/places")
+async def find_places(q: str = Query("", max_length=60)):
+    return places.search(q)
+
+
+@api.get("/places/near")
+async def near_place(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180)):
+    return places.nearest(lat, lng)
 
 
 @api.get("/me")
@@ -250,7 +286,8 @@ async def me(user: dict = Depends(signed_in)):
     return {
         "id": uid, "name": user.get("name") or "", "shown_as": short_name(user), "email": user.get("email"),
         "email_updates": user.get("email_updates", True), "is_admin": is_admin(user),
-        "community": await community_out(user.get("community_id")),
+        "ready": bool(user.get("agreed_at")), "place": user.get("place"),
+        "updates": await db.updates.count_documents({"user_id": uid, "read": False}),
         "unread": sum(1 for r in unread if uid in (r.get("unread") or [])),
         "given": await db.listings.count_documents({"giver_id": uid, "status": "collected"}),
         "received": await db.requests.count_documents({"requester_id": uid, "status": "collected"}),
@@ -260,11 +297,14 @@ async def me(user: dict = Depends(signed_in)):
 class MeIn(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=60)
     email_updates: Optional[bool] = None
+    place: Optional[PlaceIn] = None
 
 
 @api.patch("/me")
 async def update_me(body: MeIn, user: dict = Depends(signed_in)):
-    changes = body.model_dump(exclude_none=True)
+    changes = body.model_dump(exclude_none=True, exclude={"place"})
+    if body.place:
+        changes["place"] = body.place.clean()
     if "name" in changes:
         changes["name"] = tidy(changes["name"]).replace("\n", " ")
         if not changes["name"]:
@@ -290,62 +330,110 @@ async def delete_me(user: dict = Depends(signed_in)):
                                   {"$set": {"status": "closed", "updated_at": now()}})
     await db.messages.update_many({"sender_id": uid}, {"$set": {"body": "Message deleted"}})
     await db.blocks.delete_many({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]})
+    await db.requests.update_many({"requester_id": uid}, {"$set": {"message": "Message deleted"}, "$unset": {"thanks": ""}})
+    for coll in (db.wanted, db.alerts, db.updates):
+        await coll.delete_many({"user_id": uid})
     await db.users.delete_one({"_id": uid})
     return {"ok": True}
 
 
-class JoinIn(BaseModel):
-    code: str = Field(min_length=1, max_length=40)
+class WelcomeIn(BaseModel):
     allowed: bool = False   # 18 or older, or a parent or guardian agreed
     rules: bool = False
 
 
-@api.post("/join")
-async def join(body: JoinIn, user: dict = Depends(signed_in)):
-    await limit(user["_id"], "join", 10, hours=1)
+@api.post("/welcome")
+async def welcome(body: WelcomeIn, user: dict = Depends(signed_in)):
     if not (body.allowed and body.rules):
-        raise HTTPException(422, "Please confirm both boxes to join.")
-    c = await db.communities.find_one({"code": body.code.strip().upper(), "active": True})
-    if not c:
-        raise HTTPException(404, "That invite code didn't work. Check it with whoever sent it to you.")
-    domains = c.get("email_domains") or []
-    if domains and not (user.get("email_verified") and user["email"].rsplit("@", 1)[-1] in domains):
-        raise HTTPException(403, f"{c['name']} only accepts sign-ins from: {', '.join(domains)}.")
-    if user.get("community_id") not in (None, c["_id"]):
-        raise HTTPException(409, "You're already in a community. Leave it first from your account page.")
-    await db.users.update_one({"_id": user["_id"]}, {"$set": {"community_id": c["_id"], "agreed_at": now()}})
-    return await community_out(c["_id"])
-
-
-@api.post("/leave")
-async def leave(user: dict = Depends(member)):
-    uid = user["_id"]
-    if (await db.listings.count_documents({"giver_id": uid, "status": {"$in": [*OPEN, "in_review"]}})
-            or await db.requests.count_documents({"requester_id": uid, "status": "accepted"})):
-        raise HTTPException(409, "Finish or remove your open items and pickups first.")
-    await db.requests.update_many({"requester_id": uid, "status": "pending"},
-                                  {"$set": {"status": "withdrawn", "updated_at": now()}})
-    await db.users.update_one({"_id": uid}, {"$set": {"community_id": None}})
+        raise HTTPException(422, "Please confirm both boxes to continue.")
+    if not user.get("email_verified"):
+        raise HTTPException(403, "Verify your email address first, then try again.")
+    if not (user.get("name") and user.get("place")):
+        raise HTTPException(422, "Add your name and where you are first.")
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"agreed_at": now()}})
     return {"ok": True}
+
+
+@api.get("/me/data")
+async def my_data(user: dict = Depends(signed_in)):
+    """Everything kept about this person, for them to download."""
+    uid = user["_id"]
+
+    async def rows(coll, where: dict, *drop: str) -> list[dict]:
+        return [{k: v for k, v in r.items() if k not in ("_id", *drop)} async for r in coll.find(where)]
+    return {
+        "account": {k: user.get(k) for k in ("name", "email", "place", "email_updates", "created_at", "agreed_at")},
+        "items": await rows(db.listings, {"giver_id": uid}, "giver_id", "photos"),
+        "requests": await rows(db.requests, {"requester_id": uid}, "requester_id", "giver_id", "unread"),
+        "messages": await rows(db.messages, {"sender_id": uid}, "sender_id"),
+        "wanted": await rows(db.wanted, {"user_id": uid}, "user_id"),
+        "alerts": await rows(db.alerts, {"user_id": uid}, "user_id"),
+    }
+
+
+@api.get("/updates")
+async def updates(user: dict = Depends(member)):
+    rows = await db.updates.find({"user_id": user["_id"]}).sort("created_at", -1).to_list(60)
+    await db.updates.update_many({"user_id": user["_id"], "read": False}, {"$set": {"read": True}})
+    return [{"id": r["_id"], "text": r["text"], "path": r["path"], "new": not r["read"], "created_at": r["created_at"]} for r in rows]
 
 
 # ---------------------------------------------------------------- items
 
-@api.get("/listings")
-async def browse(q: str = Query("", max_length=80), category: str = "", before: Optional[datetime] = None,
-                 user: dict = Depends(member)):
-    where: dict = {"community_id": user["community_id"], "status": {"$in": list(OPEN)}, "expires_at": {"$gt": now()},
-                   "giver_id": {"$nin": await hidden_from(user["_id"])}}
-    if category:
-        where["category"] = category
+def word_search(q: str, *fields: str) -> list[dict]:
+    out = []
     for word in q.split()[:6]:
         pattern = {"$regex": re.escape(word), "$options": "i"}
-        where.setdefault("$and", []).append({"$or": [{"title": pattern}, {"description": pattern}]})
+        out.append({"$or": [{f: pattern} for f in fields]})
+    return out
+
+
+async def page_near(coll, where: dict, spot: Optional[dict], radius: Optional[int], before: Optional[datetime], size: int = 24):
+    """Newest first, kept to a circle around the person when they've chosen a place."""
     if before:
         where["created_at"] = {"$lt": before if before.tzinfo else before.replace(tzinfo=timezone.utc)}
-    rows = await db.listings.find(where).sort("created_at", -1).to_list(25)
-    who = await people([r["giver_id"] for r in rows[:24]])
-    return {"items": [listing_out(r, who) for r in rows[:24]], "more": len(rows) > 24}
+    if spot and radius:
+        where.update(places.box(spot["lat"], spot["lng"], radius))
+    rows: list[dict] = []
+    async for r in coll.find(where).sort("created_at", -1).limit(2000):
+        # Points are blurred, so allow that much slack at the edge.
+        if spot and radius and places.km(spot["lat"], spot["lng"], r["place"]["lat"], r["place"]["lng"]) > radius + 1:
+            continue
+        rows.append(r)
+        if len(rows) > size:
+            break
+    return rows[:size], len(rows) > size
+
+
+def spot_of(lat: Optional[float], lng: Optional[float]) -> Optional[dict]:
+    return {"lat": lat, "lng": lng} if lat is not None and lng is not None else None
+
+
+@api.get("/listings")
+async def browse(q: str = Query("", max_length=80), category: str = "", before: Optional[datetime] = None,
+                 lat: Optional[float] = Query(None, ge=-90, le=90), lng: Optional[float] = Query(None, ge=-180, le=180),
+                 radius: Optional[int] = Query(None, ge=1, le=500), user: dict = Depends(visitor)):
+    where: dict = {"status": {"$in": list(OPEN)}, "expires_at": {"$gt": now()}}
+    if hidden := await hidden_from(user["_id"]) if user["_id"] else []:
+        where["giver_id"] = {"$nin": hidden}
+    if category:
+        where["category"] = category
+    if words := word_search(q, "title", "description"):
+        where["$and"] = words
+    spot = spot_of(lat, lng)
+    rows, more = await page_near(db.listings, where, spot, radius, before)
+    who = await people([r["giver_id"] for r in rows])
+    return {"items": [listing_out(r, who, spot) for r in rows], "more": more}
+
+
+@api.get("/totals")
+async def totals():
+    """Real numbers only. The site leaves this out until there is something to show."""
+    done = {"status": "collected"}
+    by = await db.listings.aggregate([{"$match": done}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}]).to_list(None)
+    return {"collected": await db.listings.count_documents(done), "givers": len(await db.listings.distinct("giver_id", done)),
+            "places": len(await db.listings.distinct("place.name", done)),
+            "categories": sorted(({"name": b["_id"], "n": b["n"]} for b in by), key=lambda b: -b["n"])}
 
 
 @api.get("/listings/mine")
@@ -372,7 +460,7 @@ async def read_photos(files: list[UploadFile]) -> list[bytes]:
     return out
 
 
-async def check_item(title: str, description: str, category: str, condition: str, spot: str, community_id: str) -> tuple:
+def check_item(title: str, description: str, category: str, condition: str) -> tuple[str, str]:
     title, description = tidy(title).replace("\n", " "), tidy(description)
     if not 3 <= len(title) <= 80:
         raise HTTPException(422, "Give the item a title between 3 and 80 characters.")
@@ -380,48 +468,81 @@ async def check_item(title: str, description: str, category: str, condition: str
         raise HTTPException(422, "Keep the description under 1,000 characters.")
     if category not in config.CATEGORIES or condition not in config.CONDITIONS:
         raise HTTPException(422, "Choose a category and condition from the list.")
-    c = await db.communities.find_one({"_id": community_id})
-    if not c or spot not in c["pickup_spots"]:
-        raise HTTPException(422, "Choose one of your community's pickup spots.")
     if problem := safety.listing_problem(title, description):
         raise HTTPException(422, problem)
     return title, description
 
 
+async def save_photos(cleaned: list[bytes]) -> list[str]:
+    try:
+        return [await asyncio.to_thread(photos.save, data) for data in cleaned]
+    except Exception:
+        log.exception("photo upload failed")
+        raise HTTPException(503, "Photos can't be saved right now. Try again in a minute.")
+
+
+async def announce(row: dict) -> None:
+    """Tell people whose alert matches an item that has just gone live."""
+    skip = {row["giver_id"], *await hidden_from(row["giver_id"])}
+    text = f"{row['title']} {row['description']}".lower()
+    spot = row["place"]
+    async for a in db.alerts.find(places.box(spot["lat"], spot["lng"], max(config.RADII) + 1)):
+        if (a["user_id"] in skip or (a["category"] and a["category"] != row["category"])
+                or not all(w in text for w in a["words"].lower().split())
+                or places.km(spot["lat"], spot["lng"], a["place"]["lat"], a["place"]["lng"]) > a["radius"] + 1):
+            continue
+        skip.add(a["user_id"])      # one update per person, however many alerts match
+        await notify(a["user_id"], f"Just listed near you: {row['title']}", f"/item/{row['_id']}")
+
+
+@api.post("/listings/draft")
+async def draft_from_photo(file: UploadFile = File(...), user: dict = Depends(member)):
+    """Fill in the form from the first photo. The person always checks it before posting."""
+    await limit(user["_id"], "draft", 25)
+    seen = await helper.look(await read_photos([file]))
+    if not seen or not seen["allowed"]:
+        return {"draft": None, "allowed": seen is None or seen["allowed"]}
+    return {"draft": {k: seen[k] for k in ("title", "description", "category", "condition")}, "allowed": True}
+
+
 @api.post("/listings", status_code=201)
 async def create_listing(title: str = Form(...), description: str = Form(""), category: str = Form(...),
-                         condition: str = Form(...), pickup_spot: str = Form(...),
-                         files: list[UploadFile] = File(...), user: dict = Depends(member)):
-    title, description = await check_item(title, description, category, condition, pickup_spot, user["community_id"])
+                         condition: str = Form(...), lat: float = Form(..., ge=-90, le=90), lng: float = Form(..., ge=-180, le=180),
+                         area: str = Form("", max_length=120), wanted_id: str = Form(""), files: list[UploadFile] = File(...), user: dict = Depends(member)):
+    title, description = check_item(title, description, category, condition)
     if not 1 <= len(files) <= config.MAX_PHOTOS:
         raise HTTPException(422, f"Add between 1 and {config.MAX_PHOTOS} photos.")
     await limit(user["_id"], "post", 20)
     cleaned = await read_photos(files)
-    try:
-        keys = [await asyncio.to_thread(photos.save, data) for data in cleaned]
-    except Exception:
-        log.exception("photo upload failed")
-        raise HTTPException(503, "Photos can't be saved right now. Try again in a minute.")
-    held = safety.needs_review(title, description)
-    row = {"_id": new_id(), "community_id": user["community_id"], "giver_id": user["_id"], "title": title,
-           "description": description, "category": category, "condition": condition, "pickup_spot": pickup_spot,
-           "photos": keys, "status": "in_review" if held else "available", "cleared": False,
-           "created_at": now(), "updated_at": now(), "expires_at": now() + timedelta(days=config.LISTING_DAYS)}
+    seen = await helper.look(cleaned, f"{title}\n{description}")
+    held = safety.needs_review(title, description) or bool(seen and not seen["allowed"])
+    keys = await save_photos(cleaned)
+    row = {"_id": new_id(), "giver_id": user["_id"], "title": title, "description": description, "category": category,
+           "condition": condition, "place": places.tidy_place(area, lat, lng), "photos": keys,
+           "status": "in_review" if held else "available", "cleared": False, "created_at": now(), "updated_at": now(),
+           "expires_at": now() + timedelta(days=config.LISTING_DAYS)}
     await db.listings.insert_one(row)
+    if not held:
+        await announce(row)
+        want = wanted_id and await db.wanted.find_one({"_id": wanted_id, "status": "open"})
+        if want and want["user_id"] != user["_id"] and want["user_id"] not in await hidden_from(user["_id"]):
+            await notify(want["user_id"], f"{short_name(user)} listed something for your wanted post: {title}", f"/item/{row['_id']}")
     return listing_out(row, await people([user["_id"]]))
 
 
 @api.get("/listings/{listing_id}")
-async def get_listing(listing_id: str, user: dict = Depends(member)):
+async def get_listing(listing_id: str, lat: Optional[float] = Query(None, ge=-90, le=90),
+                      lng: Optional[float] = Query(None, ge=-180, le=180), user: dict = Depends(visitor)):
     row = await visible_listing(listing_id, user)
-    out = listing_out(row, await people([row["giver_id"]]))
+    out = listing_out(row, await people([row["giver_id"]]), spot_of(lat, lng))
     out["mine"] = row["giver_id"] == user["_id"]
     if out["mine"]:
+        out["place"] = row["place"]
         reqs = await db.requests.find({"listing_id": listing_id}).sort("created_at", 1).to_list(200)
         who = await people([r["requester_id"] for r in reqs])
         out["requests"] = [{"id": r["_id"], "status": r["status"], "message": r["message"], "created_at": r["created_at"],
                             "person": who[r["requester_id"]]} for r in reqs]
-    else:
+    elif user["_id"]:
         r = await db.requests.find_one({"listing_id": listing_id, "requester_id": user["_id"]})
         out["my_request"] = r and {"id": r["_id"], "status": r["status"]}
     return out
@@ -432,7 +553,6 @@ class ListingIn(BaseModel):
     description: str = ""
     category: str
     condition: str
-    pickup_spot: str
 
 
 @api.put("/listings/{listing_id}")
@@ -440,19 +560,55 @@ async def edit_listing(listing_id: str, body: ListingIn, user: dict = Depends(me
     row = await my_listing(listing_id, user)
     if row["status"] not in ("available", "in_review"):
         raise HTTPException(409, "You can't edit an item once someone has been picked.")
-    title, description = await check_item(body.title, body.description, body.category, body.condition,
-                                          body.pickup_spot, row["community_id"])
+    title, description = check_item(body.title, body.description, body.category, body.condition)
     changed = (title, description) != (row["title"], row["description"])
     # An edit can't be used to slip past review, or to escape a review already under way.
     status = "in_review" if row["status"] == "in_review" or (changed and safety.needs_review(title, description)) else row["status"]
     done = await db.listings.find_one_and_update(
         {"_id": listing_id, "status": row["status"]},
         {"$set": {"title": title, "description": description, "category": body.category, "condition": body.condition,
-                  "pickup_spot": body.pickup_spot, "status": status, "updated_at": now()}},
+                  "status": status, "updated_at": now()}},
         return_document=ReturnDocument.AFTER)
     if not done:
         raise HTTPException(409, "This item just changed. Refresh and try again.")
     return listing_out(done, await people([user["_id"]]))
+
+
+@api.post("/listings/{listing_id}/photos")
+async def add_photos(listing_id: str, files: list[UploadFile] = File(...), user: dict = Depends(member)):
+    row = await my_listing(listing_id, user)
+    if row["status"] not in ("available", "in_review"):
+        raise HTTPException(409, "You can't edit an item once someone has been picked.")
+    if len(row["photos"]) + len(files) > config.MAX_PHOTOS:
+        raise HTTPException(422, f"You can add up to {config.MAX_PHOTOS} photos.")
+    await limit(user["_id"], "photos", 40)
+    cleaned = await read_photos(files)
+    seen = await helper.look(cleaned, row["title"])
+    changes: dict = {"$push": {"photos": {"$each": await save_photos(cleaned)}}, "$set": {"updated_at": now()}}
+    if seen and not seen["allowed"]:
+        changes["$set"]["status"] = "in_review"
+    done = await db.listings.find_one_and_update({"_id": listing_id, "status": row["status"]}, changes, return_document=ReturnDocument.AFTER)
+    if not done:
+        raise HTTPException(409, "This item just changed. Refresh and try again.")
+    return {"photos": [photos.url(k) for k in done["photos"]]}
+
+
+@api.delete("/listings/{listing_id}/photos/{index}")
+async def remove_photo(listing_id: str, index: int, user: dict = Depends(member)):
+    row = await my_listing(listing_id, user)
+    if row["status"] not in ("available", "in_review"):
+        raise HTTPException(409, "You can't edit an item once someone has been picked.")
+    if not 0 <= index < len(row["photos"]):
+        raise HTTPException(404, "Photo not found.")
+    if len(row["photos"]) == 1:
+        raise HTTPException(409, "Keep at least one photo. Add another first.")
+    key = row["photos"][index]
+    await db.listings.update_one({"_id": listing_id}, {"$pull": {"photos": key}, "$set": {"updated_at": now()}})
+    try:
+        await asyncio.to_thread(photos.delete, key)
+    except Exception:
+        log.exception("photo delete failed")
+    return {"photos": [photos.url(k) for k in row["photos"] if k != key]}
 
 
 @api.post("/listings/{listing_id}/renew")
@@ -460,7 +616,8 @@ async def renew_listing(listing_id: str, user: dict = Depends(member)):
     row = await my_listing(listing_id, user)
     if row["status"] != "available":
         raise HTTPException(409, "Only available items can be renewed.")
-    await db.listings.update_one({"_id": listing_id}, {"$set": {"expires_at": now() + timedelta(days=config.LISTING_DAYS)}})
+    await db.listings.update_one({"_id": listing_id}, {"$set": {"expires_at": now() + timedelta(days=config.LISTING_DAYS)},
+                                                          "$unset": {"expiry_warned": ""}})
     return {"ok": True}
 
 
@@ -470,6 +627,114 @@ async def delete_listing(listing_id: str, user: dict = Depends(member)):
     if row["status"] == "collected":
         raise HTTPException(409, "This item was already collected.")
     await remove_listing(row)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- wanted posts and alerts
+
+class WantedIn(BaseModel):
+    title: str = Field(min_length=3, max_length=80)
+    note: str = Field("", max_length=400)
+    category: str
+    area: str = Field("", max_length=120)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+def wanted_out(r: dict, who: dict, uid: str, spot: Optional[dict] = None) -> dict:
+    out = {"id": r["_id"], "title": r["title"], "note": r["note"], "category": r["category"], "area": r["place"]["name"],
+           "status": r["status"], "created_at": r["created_at"], "person": who.get(r["user_id"]), "mine": r["user_id"] == uid}
+    if spot:
+        out["km"] = max(1, round(places.km(spot["lat"], spot["lng"], r["place"]["lat"], r["place"]["lng"])))
+    return out
+
+
+@api.get("/wanted")
+async def wanted_posts(q: str = Query("", max_length=80), before: Optional[datetime] = None,
+                       lat: Optional[float] = Query(None, ge=-90, le=90), lng: Optional[float] = Query(None, ge=-180, le=180),
+                       radius: Optional[int] = Query(None, ge=1, le=500), user: dict = Depends(visitor)):
+    uid = user["_id"]
+    where: dict = {"status": "open", "expires_at": {"$gt": now()}, "user_id": {"$nin": await hidden_from(uid) if uid else []}}
+    if words := word_search(q, "title", "note"):
+        where["$and"] = words
+    spot = spot_of(lat, lng)
+    rows, more = await page_near(db.wanted, where, spot, radius, before)
+    who = await people([r["user_id"] for r in rows])
+    return {"items": [wanted_out(r, who, uid, spot) for r in rows], "more": more}
+
+
+@api.get("/wanted/mine")
+async def my_wanted(user: dict = Depends(member)):
+    rows = await db.wanted.find({"user_id": user["_id"], "status": {"$in": ["open", "in_review"]}}).sort("created_at", -1).to_list(50)
+    return [wanted_out(r, {}, user["_id"]) for r in rows]
+
+
+@api.get("/wanted/{wanted_id}")
+async def one_wanted(wanted_id: str, user: dict = Depends(member)):
+    r = await db.wanted.find_one({"_id": wanted_id, "status": "open"})
+    if not r or r["user_id"] in await hidden_from(user["_id"]):
+        raise HTTPException(404, "This post is no longer here.")
+    return wanted_out(r, await people([r["user_id"]]), user["_id"])
+
+
+@api.post("/wanted", status_code=201)
+async def post_wanted(body: WantedIn, user: dict = Depends(member)):
+    title, note = tidy(body.title).replace("\n", " "), tidy(body.note)
+    if len(title) < 3:
+        raise HTTPException(422, "Say what you're looking for.")
+    if body.category not in config.CATEGORIES:
+        raise HTTPException(422, "Choose a category from the list.")
+    if problem := safety.listing_problem(title, note):
+        raise HTTPException(422, problem)
+    await limit(user["_id"], "wanted", 5)
+    row = {"_id": new_id(), "user_id": user["_id"], "title": title, "note": note, "category": body.category,
+           "place": places.tidy_place(body.area, body.lat, body.lng), "cleared": False, "created_at": now(),
+           "status": "in_review" if safety.needs_review(title, note) else "open",
+           "expires_at": now() + timedelta(days=config.WANTED_DAYS)}
+    await db.wanted.insert_one(row)
+    return wanted_out(row, {}, user["_id"])
+
+
+@api.delete("/wanted/{wanted_id}")
+async def close_wanted(wanted_id: str, user: dict = Depends(member)):
+    done = await db.wanted.update_one({"_id": wanted_id, "user_id": user["_id"], "status": {"$ne": "removed"}}, {"$set": {"status": "closed"}})
+    if not done.matched_count:
+        raise HTTPException(404, "This post is no longer here.")
+    return {"ok": True}
+
+
+class AlertIn(BaseModel):
+    words: str = Field("", max_length=60)
+    category: str = ""
+    radius: int
+    place: PlaceIn
+
+
+@api.get("/alerts")
+async def alerts(user: dict = Depends(member)):
+    return [{"id": a["_id"], "words": a["words"], "category": a["category"], "radius": a["radius"], "area": a["place"]["name"]}
+            async for a in db.alerts.find({"user_id": user["_id"]}).sort("created_at", -1)]
+
+
+@api.post("/alerts", status_code=201)
+async def add_alert(body: AlertIn, user: dict = Depends(member)):
+    words = " ".join(body.words.split())
+    if not words and not body.category:
+        raise HTTPException(422, "Search for something or choose a category first.")
+    if body.category and body.category not in config.CATEGORIES or body.radius not in config.RADII:
+        raise HTTPException(422, "Choose a category and distance from the list.")
+    row = {"user_id": user["_id"], "words": words, "category": body.category, "radius": body.radius, "place": body.place.clean()}
+    if await db.alerts.find_one({"user_id": user["_id"], "words": words, "category": body.category}):
+        raise HTTPException(409, "You already have this alert.")
+    if await db.alerts.count_documents({"user_id": user["_id"]}) >= config.MAX_ALERTS:
+        raise HTTPException(409, f"You can have up to {config.MAX_ALERTS} alerts. Remove one first.")
+    await db.alerts.insert_one({"_id": new_id(), **row, "created_at": now()})
+    return {"ok": True}
+
+
+@api.delete("/alerts/{alert_id}")
+async def remove_alert(alert_id: str, user: dict = Depends(member)):
+    await db.alerts.delete_one({"_id": alert_id, "user_id": user["_id"]})
     return {"ok": True}
 
 
@@ -500,9 +765,11 @@ async def ask_for_item(listing_id: str, body: Words, user: dict = Depends(member
     uid = user["_id"]
     if row["giver_id"] == uid:
         raise HTTPException(409, "This is your own item.")
-    if row["community_id"] != user["community_id"] or row["status"] != "available":
+    if row["status"] != "available":
         raise HTTPException(409, "Someone has already been picked for this item.")
-    await limit(uid, "ask", 15)
+    if await db.requests.count_documents({"requester_id": uid, "status": "pending"}) >= config.MAX_OPEN_ASKS:
+        raise HTTPException(409, f"You have {config.MAX_OPEN_ASKS} requests waiting. Wait for an answer or withdraw one first.")
+    await limit(uid, "ask", 20)
     old = await db.requests.find_one({"listing_id": listing_id, "requester_id": uid})
     if old and old["status"] != "withdrawn":
         raise HTTPException(409, "You've already asked for this item.")
@@ -517,8 +784,7 @@ async def ask_for_item(listing_id: str, body: Words, user: dict = Depends(member
         except DuplicateKeyError:
             raise HTTPException(409, "You've already asked for this item.")
     await add_message(req, uid, body.message)
-    await notify(row["giver_id"], f"Someone would like your {row['title']}",
-                 f"{short_name(user)} asked for your {row['title']}.", f"/item/{listing_id}")
+    await notify(row["giver_id"], f"{short_name(user)} asked for: {row['title']}", f"/item/{listing_id}")
     return {"id": req["_id"], "status": "pending"}
 
 
@@ -526,8 +792,9 @@ async def request_out(req: dict, uid: str, listing: Optional[dict], who: dict) -
     other = req["requester_id"] if uid == req["giver_id"] else req["giver_id"]
     return {"id": req["_id"], "status": req["status"], "i_am": "giver" if uid == req["giver_id"] else "requester",
             "person": who.get(other), "unread": uid in (req.get("unread") or []), "updated_at": req["updated_at"],
+            "pickup": {"at": req["pickup_at"], "where": req["pickup_where"], "mine": req.get("pickup_by") == uid} if req.get("pickup_at") else None,
             "listing": listing and {"id": listing["_id"], "title": listing["title"], "status": listing["status"],
-                                    "pickup_spot": listing["pickup_spot"],
+                                    "area": listing["place"]["name"],
                                     "photo": photos.url(listing["photos"][0]) if listing["photos"] else None}}
 
 
@@ -545,12 +812,14 @@ async def conversation(request_id: str, user: dict = Depends(member)):
     uid = user["_id"]
     req = await my_request(request_id, user)
     await db.requests.update_one({"_id": request_id}, {"$pull": {"unread": uid}})
+    await db.updates.update_many({"user_id": uid, "path": f"/messages/{request_id}", "read": False}, {"$set": {"read": True}})
     listing = await db.listings.find_one({"_id": req["listing_id"]})
     who = await people([req["giver_id"], req["requester_id"]])
     out = await request_out(req, uid, listing, who)
     other = out["person"]["id"]
     msgs = await db.messages.find({"request_id": request_id}).sort("created_at", 1).to_list(500)
     out["messages"] = [{"id": m["_id"], "mine": m["sender_id"] == uid, "body": m["body"], "created_at": m["created_at"]} for m in msgs]
+    out["thanks"] = req.get("thanks")
     out["blocked"] = other in await hidden_from(uid)
     out["can_chat"] = req["status"] == "accepted" and not out["blocked"]
     return out
@@ -568,13 +837,60 @@ async def send_message(request_id: str, body: Words, user: dict = Depends(member
     already_waiting = other in (req.get("unread") or [])
     msg = await add_message(req, user["_id"], body.message)
     if not already_waiting:   # one email per unread stretch, not one per message
-        await notify(other, f"New message from {short_name(user)}", "You have a new message about a pickup.", f"/messages/{request_id}")
+        await notify(other, f"New message from {short_name(user)}", f"/messages/{request_id}")
     return {"id": msg["_id"], "mine": True, "body": msg["body"], "created_at": msg["created_at"]}
+
+
+class PickupIn(BaseModel):
+    at: datetime
+    where: str = Field(min_length=3, max_length=120)
+
+
+@api.put("/requests/{request_id}/pickup")
+async def set_pickup(request_id: str, body: PickupIn, user: dict = Depends(member)):
+    req = await my_request(request_id, user)
+    at = body.at if body.at.tzinfo else body.at.replace(tzinfo=timezone.utc)
+    where = tidy(body.where).replace("\n", " ")
+    if not now() < at < now() + timedelta(days=30):
+        raise HTTPException(422, "Choose a time in the next 30 days.")
+    if len(where) < 3:
+        raise HTTPException(422, "Say where to meet.")
+    await limit(user["_id"], "pickup", 30)
+    done = await db.requests.update_one({"_id": request_id, "status": "accepted"}, {
+        "$set": {"pickup_at": at, "pickup_where": where, "pickup_by": user["_id"], "updated_at": now()},
+        "$unset": {"reminded": "", "asked_done": "", "asked_stale": ""}})
+    if not done.matched_count:
+        raise HTTPException(409, "You can set a pickup once someone has been picked.")
+    other = req["giver_id"] if user["_id"] == req["requester_id"] else req["requester_id"]
+    await db.requests.update_one({"_id": request_id}, {"$addToSet": {"unread": other}})
+    await notify(other, f"{short_name(user)} set a pickup time and place", f"/messages/{request_id}")
+    return {"ok": True}
+
+
+class ThanksIn(BaseModel):
+    message: str = Field(min_length=2, max_length=300)
+
+
+@api.post("/requests/{request_id}/thanks")
+async def say_thanks(request_id: str, body: ThanksIn, user: dict = Depends(member)):
+    req = await my_request(request_id, user, "requester")
+    if req["giver_id"] in await hidden_from(user["_id"]):
+        raise HTTPException(403, "You can't message this person.")
+    done = await db.requests.update_one({"_id": request_id, "status": "collected", "thanks": {"$exists": False}},
+                                        {"$set": {"thanks": tidy(body.message)}})
+    if not done.modified_count:
+        raise HTTPException(409, "You can send one thank-you note, after you've collected the item.")
+    await notify(req["giver_id"], f"{short_name(user)} sent you a thank-you note", f"/messages/{request_id}", email=False)
+    return {"ok": True}
+
+
+class ReleaseIn(BaseModel):
+    no_show: bool = False
 
 
 @api.post("/requests/{request_id}/{action}")
 async def act_on_request(request_id: str, action: Literal["accept", "decline", "withdraw", "release", "collected"],
-                         user: dict = Depends(member)):
+                         body: Optional[ReleaseIn] = None, user: dict = Depends(member)):
     side = {"accept": "giver", "decline": "giver", "withdraw": "requester"}.get(action, "either")
     req = await my_request(request_id, user, side)
     listing_id, stamp = req["listing_id"], {"updated_at": now()}
@@ -600,17 +916,23 @@ async def act_on_request(request_id: str, action: Literal["accept", "decline", "
         except HTTPException:
             await db.listings.update_one({"_id": listing_id, "status": "reserved"}, {"$set": {"status": "available"}})
             raise
-        await notify(asker, f"You've been picked for {item['title']}",
-                     f"{short_name(user)} picked you for {item['title']}. Pickup spot: {item['pickup_spot']}. Chat to agree a time.",
-                     f"/messages/{request_id}")
+        await notify(asker, f"{short_name(user)} picked you for: {item['title']}", f"/messages/{request_id}")
     elif action == "decline":
         await move("pending", "declined")
     elif action == "withdraw":
         await move("pending", "withdrawn")
     elif action == "release":           # plans fell through: the item goes back up
+        missed = bool(body and body.no_show)
+        # A no-show only counts once an agreed time has passed, so it can't be used to punish someone.
+        if missed and not (req.get("pickup_at") and req["pickup_at"] < now()):
+            raise HTTPException(409, "You can report a no-show after the agreed pickup time.")
         await move("accepted", "released")
+        if missed:
+            await db.missed.insert_one({"_id": request_id, "about_id": other, "by_id": user["_id"], "created_at": now()})
+        await notify(other, f"{short_name(user)} cancelled the pickup", f"/messages/{request_id}")
         await db.listings.update_one({"_id": listing_id, "status": "reserved"}, {"$set": {
-            "status": "available", "expires_at": now() + timedelta(days=config.LISTING_DAYS), **stamp}})
+            "status": "available", "expires_at": now() + timedelta(days=config.LISTING_DAYS), **stamp},
+            "$unset": {"expiry_warned": "", "waiting_nudged": ""}})
     else:                               # collected
         await move("accepted", "collected")
         await db.listings.update_one({"_id": listing_id}, {"$set": {"status": "collected", "collected_at": now(), **stamp}})
@@ -621,7 +943,7 @@ async def act_on_request(request_id: str, action: Literal["accept", "decline", "
 # ---------------------------------------------------------------- safety
 
 class ReportIn(BaseModel):
-    kind: Literal["listing", "conversation"]
+    kind: Literal["listing", "wanted", "conversation"]
     target_id: str
     reason: str
     details: str = Field("", max_length=1000)
@@ -635,6 +957,11 @@ async def report(body: ReportIn, user: dict = Depends(member)):
     if body.kind == "listing":
         row = await visible_listing(body.target_id, user)
         about = row["giver_id"]
+    elif body.kind == "wanted":
+        row = await db.wanted.find_one({"_id": body.target_id, "status": "open"})
+        if not row:
+            raise HTTPException(404, "This post is no longer here.")
+        about = row["user_id"]
     else:
         row = await my_request(body.target_id, user)
         about = row["giver_id"] if row["requester_id"] == uid else row["requester_id"]
@@ -647,21 +974,21 @@ async def report(body: ReportIn, user: dict = Depends(member)):
                                      "status": "open", "created_at": now()})
     except DuplicateKeyError:
         raise HTTPException(409, "You've already reported this. We'll look at it.")
-    if body.kind == "listing" and not row.get("cleared"):
+    if body.kind != "conversation" and not row.get("cleared"):
         if await db.reports.count_documents({"target_id": body.target_id, "status": "open"}) >= config.REPORTS_TO_HIDE:
-            await db.listings.update_one({"_id": body.target_id, "status": "available"}, {"$set": {"status": "in_review"}})
+            coll, live = (db.listings, "available") if body.kind == "listing" else (db.wanted, "open")
+            await coll.update_one({"_id": body.target_id, "status": live}, {"$set": {"status": "in_review"}})
     for email in config.ADMIN_EMAILS:
         boss = await db.users.find_one({"email": email})
         if boss:
-            await notify(boss["_id"], f"New report: {body.reason}", "A member reported something on Trenston.", "/admin")
+            await notify(boss["_id"], f"New report: {body.reason}", "/admin")
     return {"ok": True}
 
 
 @api.post("/blocks/{other_id}")
 async def block(other_id: str, user: dict = Depends(member)):
     uid = user["_id"]
-    # Only someone you've dealt with, or whose item you can see, can be blocked. This also hides who exists.
-    if other_id == uid or not await db.users.find_one({"_id": other_id, "community_id": user["community_id"]}):
+    if other_id == uid or not await db.users.find_one({"_id": other_id}):
         raise HTTPException(404, "Person not found.")
     await db.blocks.update_one({"blocker_id": uid, "blocked_id": other_id}, {"$setOnInsert": {"created_at": now()}}, upsert=True)
     # Undo any pickup between the two, so neither is left waiting on the other.
@@ -687,77 +1014,48 @@ async def my_blocks(user: dict = Depends(member)):
 
 # ---------------------------------------------------------------- admin
 
-class CommunityIn(BaseModel):
-    name: str = Field(min_length=2, max_length=80)
-    pickup_spots: list[str] = Field(min_length=1, max_length=12)
-    email_domains: list[str] = Field(default_factory=list, max_length=10)
-
-    @field_validator("pickup_spots")
-    @classmethod
-    def spots(cls, v):
-        v = [tidy(s)[:80] for s in v if tidy(s)]
-        if not v:
-            raise ValueError("Add at least one pickup spot.")
-        return v
-
-    @field_validator("email_domains")
-    @classmethod
-    def domains(cls, v):
-        return [d.strip().lower().lstrip("@") for d in v if d.strip()]
+async def record(boss: dict, action: str, target: str) -> None:
+    await db.log.insert_one({"_id": new_id(), "by": boss["email"], "action": action, "target": target[:120], "created_at": now()})
 
 
 @api.get("/admin/overview")
 async def overview(_: dict = Depends(admin)):
-    out = []
-    async for c in db.communities.find().sort("created_at", 1):
-        where = {"community_id": c["_id"]}
-        by = {r["_id"]: r["n"] for r in await db.listings.aggregate(
-            [{"$match": where}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]).to_list(None)}
-        posted = sum(by.values())
-        repeat = await db.listings.aggregate([{"$match": where}, {"$group": {"_id": "$giver_id", "n": {"$sum": 1}}},
-                                              {"$match": {"n": {"$gt": 1}}}, {"$count": "n"}]).to_list(1)
-        out.append({"id": c["_id"], "name": c["name"], "code": c["code"], "active": c["active"],
-                    "pickup_spots": c["pickup_spots"], "email_domains": c["email_domains"],
-                    "members": await db.users.count_documents(where), "posted": posted, "collected": by.get("collected", 0),
-                    "available": by.get("available", 0), "repeat_givers": repeat[0]["n"] if repeat else 0})
-    return {"communities": out}
+    week = {"created_at": {"$gt": now() - timedelta(days=7)}}
+    by = {r["_id"]: r["n"] for r in await db.listings.aggregate([{"$group": {"_id": "$status", "n": {"$sum": 1}}}]).to_list(None)}
+    repeat = await db.listings.aggregate([{"$group": {"_id": "$giver_id", "n": {"$sum": 1}}}, {"$match": {"n": {"$gt": 1}}},
+                                          {"$count": "n"}]).to_list(1)
+    areas = await db.listings.aggregate([{"$group": {"_id": "$place.name", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}, {"$limit": 8}]).to_list(None)
+    return {
+        "members": await db.users.count_documents({"agreed_at": {"$ne": None}}), "members_week": await db.users.count_documents(week),
+        "posted": sum(by.values()), "posted_week": await db.listings.count_documents(week), "available": by.get("available", 0),
+        "collected": by.get("collected", 0), "repeat_givers": repeat[0]["n"] if repeat else 0,
+        "wanted": await db.wanted.count_documents({"status": "open"}),
+        "areas": [{"name": a["_id"], "n": a["n"]} for a in areas],
+        "log": [{"by": r["by"], "action": r["action"], "target": r["target"], "created_at": r["created_at"]}
+                for r in await db.log.find().sort("created_at", -1).to_list(30)],
+    }
 
 
-async def fresh_code() -> str:
-    letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I/L
-    while True:
-        code = "".join(secrets.choice(letters) for _ in range(8))
-        if not await db.communities.find_one({"code": code}):
-            return code
-
-
-@api.post("/admin/communities", status_code=201)
-async def add_community(body: CommunityIn, _: dict = Depends(admin)):
-    row = {"_id": new_id(), **body.model_dump(), "code": await fresh_code(), "active": True, "created_at": now()}
-    await db.communities.insert_one(row)
-    return {"id": row["_id"], "code": row["code"]}
-
-
-@api.put("/admin/communities/{cid}")
-async def edit_community(cid: str, body: CommunityIn, _: dict = Depends(admin)):
-    if not (await db.communities.update_one({"_id": cid}, {"$set": body.model_dump()})).matched_count:
-        raise HTTPException(404, "Community not found.")
-    return {"ok": True}
-
-
-@api.post("/admin/communities/{cid}/new-code")
-async def new_code(cid: str, _: dict = Depends(admin)):
-    code = await fresh_code()
-    if not (await db.communities.update_one({"_id": cid}, {"$set": {"code": code}})).matched_count:
-        raise HTTPException(404, "Community not found.")
-    return {"code": code}
+@api.get("/admin/items.csv")
+async def items_csv(_: dict = Depends(admin)):
+    """Items and dates for reports. No names, emails or messages."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["title", "category", "condition", "area", "status", "posted", "collected"])
+    async for r in db.listings.find().sort("created_at", 1):
+        # A leading =, +, - or @ would run as a formula in a spreadsheet.
+        title = "'" + r["title"] if r["title"][0] in "=+-@" else r["title"]
+        done = r.get("collected_at")
+        w.writerow([title, r["category"], r["condition"], r["place"]["name"], r["status"], f"{r['created_at']:%Y-%m-%d}", f"{done:%Y-%m-%d}" if done else ""])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8")
 
 
 @api.get("/admin/queue")
 async def queue(_: dict = Depends(admin)):
     held = await db.listings.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
+    asks = await db.wanted.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
     reports = await db.reports.find({"status": "open"}).sort("created_at", 1).to_list(100)
-    who = await people([r["giver_id"] for r in held] + [x for r in reports for x in (r["about_id"], r["reporter_id"])])
+    who = await people([r["giver_id"] for r in held] + [r["user_id"] for r in asks] + [x for r in reports for x in (r["about_id"], r["reporter_id"])])
     out = []
     for r in reports:
         item = {"id": r["_id"], "kind": r["kind"], "reason": r["reason"], "details": r["details"], "created_at": r["created_at"],
@@ -767,37 +1065,52 @@ async def queue(_: dict = Depends(admin)):
             msgs = await db.messages.find({"request_id": r["target_id"]}).sort("created_at", 1).to_list(200)
             item["messages"] = [{"from": who[m["sender_id"]]["name"] if m["sender_id"] in who else "Member", "body": m["body"]} for m in msgs]
         else:
-            row = await db.listings.find_one({"_id": r["target_id"]})
-            item["listing"] = row and {"id": row["_id"], "title": row["title"], "status": row["status"]}
+            row = await (db.listings if r["kind"] == "listing" else db.wanted).find_one({"_id": r["target_id"]})
+            item["post"] = row and {"id": row["_id"], "title": row["title"], "status": row["status"]}
         out.append(item)
-    return {"held": [listing_out(r, who) for r in held], "reports": out}
+    return {"held": [listing_out(r, who) for r in held], "wanted": [wanted_out(r, who, "") for r in asks], "reports": out}
 
 
-@api.post("/admin/listings/{listing_id}/{action}")
-async def review(listing_id: str, action: Literal["approve", "remove"], _: dict = Depends(admin)):
-    row = await db.listings.find_one({"_id": listing_id, "status": {"$ne": "removed"}})
+@api.post("/admin/posts/{kind}/{post_id}/{action}")
+async def review(kind: Literal["listing", "wanted"], post_id: str, action: Literal["approve", "remove"], boss: dict = Depends(admin)):
+    coll, live = (db.listings, "available") if kind == "listing" else (db.wanted, "open")
+    row = await coll.find_one({"_id": post_id, "status": {"$ne": "removed"}})
     if not row:
-        raise HTTPException(404, "Item not found.")
+        raise HTTPException(404, "Post not found.")
+    owner = row["giver_id"] if kind == "listing" else row["user_id"]
     if action == "remove":
-        await remove_listing(row)
+        await (remove_listing(row) if kind == "listing" else coll.update_one({"_id": post_id}, {"$set": {"status": "removed"}}))
+        await notify(owner, f"Removed for breaking the rules: {row['title']}", "/rules")
     else:
-        await db.listings.update_one({"_id": listing_id, "status": "in_review"}, {"$set": {"status": "available", "cleared": True}})
-    await db.reports.update_many({"target_id": listing_id, "status": "open"}, {"$set": {"status": "closed", "closed_at": now()}})
+        done = await coll.update_one({"_id": post_id, "status": "in_review"}, {"$set": {"status": live, "cleared": True}})
+        if done.modified_count:
+            await notify(owner, f"Checked and now live: {row['title']}", f"/item/{post_id}" if kind == "listing" else "/wanted")
+            if kind == "listing":
+                await announce(row)
+    await db.reports.update_many({"target_id": post_id, "status": "open"}, {"$set": {"status": "closed", "closed_at": now()}})
+    await record(boss, "Approved" if action == "approve" else "Removed", row["title"])
     return {"ok": True}
 
 
 @api.post("/admin/reports/{report_id}/close")
-async def close_report(report_id: str, _: dict = Depends(admin)):
+async def close_report(report_id: str, boss: dict = Depends(admin)):
+    if old := await db.reports.find_one({"_id": report_id}):
+        await record(boss, "Closed report", old["reason"])
     await db.reports.update_one({"_id": report_id}, {"$set": {"status": "closed", "closed_at": now()}})
     return {"ok": True}
 
 
 @api.post("/admin/users/{user_id}/ban")
 async def ban(user_id: str, boss: dict = Depends(admin)):
-    if user_id == boss["_id"]:
-        raise HTTPException(409, "You can't remove yourself.")
-    if not (await db.users.update_one({"_id": user_id}, {"$set": {"banned": True}})).matched_count:
+    target = await db.users.find_one({"_id": user_id})
+    if not target:
         raise HTTPException(404, "Person not found.")
+    if is_admin(target):
+        raise HTTPException(409, "You can't ban an admin.")
+    await db.users.update_one({"_id": user_id}, {"$set": {"banned": True}})
+    await record(boss, "Banned", short_name(target))
+    await db.wanted.update_many({"user_id": user_id}, {"$set": {"status": "removed"}})
+    await db.alerts.delete_many({"user_id": user_id})
     async for row in db.listings.find({"giver_id": user_id, "status": {"$in": [*OPEN, "in_review"]}}):
         await remove_listing(row)
     async for r in db.requests.find({"requester_id": user_id, "status": {"$in": list(LIVE)}}):
@@ -816,6 +1129,47 @@ async def dev_photo(name: str, exp: int, sig: str):
     return Response(data, media_type="image/jpeg")
 
 
+# ---------------------------------------------------------------- nudges
+
+async def run_nudges() -> None:
+    """Keep the marketplace honest without anyone chasing: reminders, stale pickups and expiring items.
+
+    Each nudge claims its row first, so it is sent once even if two servers run at the same time."""
+    t = now()
+
+    async def each(coll, where: dict, flag: str):
+        while row := await coll.find_one_and_update({**where, flag: {"$exists": False}}, {"$set": {flag: t}}):
+            yield row
+
+    async def both(req: dict, line: str) -> None:
+        item = await db.listings.find_one({"_id": req["listing_id"]})
+        for uid in (req["giver_id"], req["requester_id"]):
+            await notify(uid, f"{line}: {item['title'] if item else 'your pickup'}", f"/messages/{req['_id']}")
+
+    async for r in each(db.requests, {"status": "accepted", "pickup_at": {"$gt": t, "$lt": t + timedelta(hours=3)}}, "reminded"):
+        await both(r, "Pickup coming up")
+    async for r in each(db.requests, {"status": "accepted", "pickup_at": {"$lt": t - timedelta(hours=3)}}, "asked_done"):
+        await both(r, "Was this collected?")
+    async for r in each(db.requests, {"status": "accepted", "pickup_at": {"$exists": False}, "updated_at": {"$lt": t - timedelta(days=4)}}, "asked_stale"):
+        await both(r, "No pickup time yet. Still happening?")
+    async for r in each(db.requests, {"status": "pending", "created_at": {"$lt": t - timedelta(days=3)}}, "asked_giver"):
+        item = await db.listings.find_one_and_update({"_id": r["listing_id"], "status": "available", "waiting_nudged": {"$exists": False}},
+                                                     {"$set": {"waiting_nudged": t}})
+        if item:
+            await notify(item["giver_id"], f"People are waiting for an answer: {item['title']}", f"/item/{item['_id']}")
+    async for x in each(db.listings, {"status": "available", "expires_at": {"$gt": t, "$lt": t + timedelta(days=3)}}, "expiry_warned"):
+        await notify(x["giver_id"], f"This comes down in 3 days unless you renew it: {x['title']}", f"/item/{x['_id']}")
+
+
+async def nudge_forever() -> None:
+    while True:
+        try:
+            await run_nudges()
+        except Exception:
+            log.exception("nudges failed")
+        await asyncio.sleep(600)
+
+
 # ---------------------------------------------------------------- app
 
 @asynccontextmanager
@@ -830,7 +1184,10 @@ async def lifespan(_: FastAPI):
                          "ADMIN_EMAILS": config.ADMIN_EMAILS}.items():
             if not ok:
                 log.warning("not configured: %s", name)
+        nudger = asyncio.create_task(nudge_forever())
     yield
+    if not config.IS_DEV:
+        nudger.cancel()
 
 
 app = FastAPI(title="Trenston giveaway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

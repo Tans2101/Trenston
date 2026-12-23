@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ReportDialog from "@/components/ReportDialog";
-import { Confirm, Empty, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
+import { Confirm, Dialog, Empty, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ago, REQUEST_LABEL } from "@/lib/format";
+import { ago, localInput, pickupTime, REQUEST_LABEL } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
@@ -18,7 +18,7 @@ export default function Messages() {
       <div className="mt-7">
         {error && <Problem error={error} retry={reload} />}
         {!data && !error && <Loading />}
-        {data && !data.length && <Empty title="No requests yet"><p>When you ask for something, or someone asks for yours, it shows up here.</p><Link to="/browse" className="btn mt-5">See what's free</Link></Empty>}
+        {data && !data.length && <Empty title="No requests yet"><p>When you ask for something, or someone asks for yours, it shows up here.</p><Link to="/" className="btn mt-5">See what's free</Link></Empty>}
         {!!data?.length && (
           <ul className="divide-y divide-line border-y border-line">
             {data.map((r) => (
@@ -41,6 +41,35 @@ export default function Messages() {
   );
 }
 
+function PickupForm({ data, onSave }) {
+  const [at, setAt] = useState(data.pickup ? localInput(data.pickup.at) : "");
+  const [where, setWhere] = useState(data.pickup?.where || "");
+  const act = useAction();
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.run(() => onSave({ at: new Date(at).toISOString(), where })); }}>
+      <div><label className="label" htmlFor="at">When?</label><input id="at" type="datetime-local" className="input" value={at} min={localInput(Date.now())} max={localInput(Date.now() + 30 * 86400000)} onChange={(e) => setAt(e.target.value)} required /></div>
+      <div><label className="label" htmlFor="where">Where?</label><input id="where" className="input" value={where} onChange={(e) => setWhere(e.target.value)} required minLength={3} maxLength={120} placeholder="Mall entrance, cafe or lobby" />
+        <p className="mt-1.5 text-sm text-gray">Choose a busy public place. Don't use a home address.</p></div>
+      <Problem error={act.error} />
+      <button className="btn" type="submit" disabled={act.busy}>Save pickup</button>
+    </form>
+  );
+}
+
+function Thanks({ data, reload }) {
+  const [text, setText] = useState("");
+  const act = useAction();
+  if (data.thanks) return <blockquote className="mt-5 border-l-4 border-navy pl-4"><p className="whitespace-pre-wrap break-words">{data.thanks}</p><p className="mt-1 text-sm text-gray">{data.i_am === "giver" ? `Thank-you note from ${data.person.name}` : "Your thank-you note"}</p></blockquote>;
+  if (data.status !== "collected" || data.i_am === "giver" || data.blocked) return null;
+  return (
+    <form className="mt-5" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api(`/requests/${data.id}/thanks`, { method: "POST", json: { message: text } }); await reload(); }); }}>
+      <label className="label" htmlFor="thanks">Send {data.person.name} a thank-you note</label>
+      <textarea id="thanks" className="input min-h-[76px]" value={text} onChange={(e) => setText(e.target.value)} required minLength={2} maxLength={300} />
+      <div className="mt-2"><Problem error={act.error} /></div><button className="btn mt-2" type="submit" disabled={act.busy}>Send thanks</button>
+    </form>
+  );
+}
+
 export function Conversation() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -48,6 +77,7 @@ export function Conversation() {
   const { data, error, reload } = useLoad(`/requests/${id}`, 5000);
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(null);
+  const [noShow, setNoShow] = useState(false);
   const send = useAction();
   const act = useAction();
   const end = useRef(null);
@@ -78,9 +108,11 @@ export function Conversation() {
 
       {data.status === "accepted" && (
         <div className="border-b border-line bg-navy-soft px-4 py-4">
-          <p><span className="font-semibold">Pickup spot: {data.listing.pickup_spot}.</span> Meet in the daytime, and don't share your home address.</p>
+          {data.pickup ? <p><span className="font-semibold">{pickupTime(data.pickup.at)}</span><span className="block break-words">{data.pickup.where}</span><span className="block text-sm text-gray">{data.pickup.mine ? "You" : who} set this. Not right? Change it or say so below.</span></p>
+            : <p><span className="font-semibold">Agree a time and a public place.</span> Meet in the daytime, and don't share your home address.</p>}
           <div className="mt-3 flex flex-wrap gap-3">
-            <button type="button" className="btn" disabled={act.busy} onClick={() => setAsking("collected")}>Mark as collected</button>
+            <button type="button" className={`btn ${data.pickup ? "btn-line" : ""}`} onClick={() => setAsking("pickup")}>{data.pickup ? "Change pickup" : "Set a pickup"}</button>
+            <button type="button" className={`btn ${data.pickup ? "" : "btn-line"}`} disabled={act.busy} onClick={() => setAsking("collected")}>Mark as collected</button>
             <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => setAsking("release")}>Plans fell through</button>
           </div>
         </div>
@@ -105,6 +137,7 @@ export function Conversation() {
           <button className="btn" type="submit" disabled={send.busy}>Send</button>
         </form>
       ) : <p className="border border-line px-4 py-3 text-gray">{data.blocked ? "You can't message each other." : HELP[data.status]}</p>}
+      <Thanks data={data} reload={reload} />
       <div className="mt-3 space-y-3"><Problem error={send.error} /><Problem error={act.error} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">
         {data.status === "pending" && giver && <Link className="btn text-white" to={`/item/${data.listing.id}`}>See everyone who asked</Link>}
@@ -113,12 +146,16 @@ export function Conversation() {
         {!data.blocked && <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {who}</button>}
       </div>
 
+      <Dialog open={asking === "pickup"} onClose={() => setAsking(null)} title="Set a pickup">
+        <PickupForm data={data} onSave={async (json) => { await api(`/requests/${id}/pickup`, { method: "PUT", json }); setAsking(null); await reload(); }} />
+      </Dialog>
       <ReportDialog open={asking === "report"} onClose={() => setAsking(null)} kind="conversation" targetId={id} />
       <Confirm open={asking === "collected"} onClose={() => setAsking(null)} title="Has it been handed over?" action="Yes, it's collected" onConfirm={async () => { await api(`/requests/${id}/collected`, { method: "POST" }); await reload(); refresh(); }}>
         This closes the chat and can't be undone.
       </Confirm>
-      <Confirm open={asking === "release"} onClose={() => setAsking(null)} title="Cancel this pickup?" action="Cancel pickup" danger onConfirm={async () => { await api(`/requests/${id}/release`, { method: "POST" }); await reload(); refresh(); }}>
-        The chat closes and the item goes back up for others.
+      <Confirm open={asking === "release"} onClose={() => setAsking(null)} title="Cancel this pickup?" action="Cancel pickup" danger onConfirm={async () => { await api(`/requests/${id}/release`, { method: "POST", json: { no_show: noShow } }); await reload(); refresh(); }}>
+        <p>The chat closes and the item goes back up for others.</p>
+        {data.pickup && new Date(data.pickup.at) < new Date() && <label className="mt-4 flex gap-3 text-ink"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-navy" checked={noShow} onChange={(e) => setNoShow(e.target.checked)} /><span>{who} didn't turn up. Future givers will see one missed pickup.</span></label>}
       </Confirm>
       <Confirm open={asking === "block"} onClose={() => setAsking(null)} title={`Block ${who}?`} action="Block" danger onConfirm={async () => { await api(`/blocks/${data.person.id}`, { method: "POST" }); navigate("/messages"); }}>
         You won't see each other's items or messages, and any pickup between you is cancelled. They aren't told.
