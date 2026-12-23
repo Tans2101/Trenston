@@ -73,7 +73,7 @@ async def _email(client: httpx.AsyncClient) -> None:
 
 async def _photo_help(client: httpx.AsyncClient) -> None:
     if not helper.KEY:
-        raise RuntimeError("ANTHROPIC_API_KEY is missing")
+        raise RuntimeError("off")
     r = await client.get(f"https://api.anthropic.com/v1/models/{helper.MODEL}",
                          headers={"x-api-key": helper.KEY, "anthropic-version": "2023-06-01"})
     if r.status_code != 200:
@@ -92,7 +92,7 @@ async def check(db) -> dict[str, str]:
     if all(last[n] == "ok" for n in REQUIRED):
         ready = True
     for name, state in last.items():
-        if state != "ok":
+        if state not in ("ok", "off"):
             log.warning("service check: %s %s", name, state)
     return last
 

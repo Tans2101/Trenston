@@ -3,7 +3,7 @@ services:
   - type: web
     name: helm-company-cockpit   # existing service name; renaming it would change the API address
     runtime: python
-    plan: starter
+    plan: free
     repo: https://github.com/Tans2101/Trenston
     branch: main
     autoDeployTrigger: commit
@@ -19,8 +19,7 @@ services:
       - { key: CORS_ORIGINS, value: "https://www.trenston.com,https://trenston.com" }
       - { key: CLERK_JWKS_URL, value: https://clerk.trenston.com/.well-known/jwks.json }
       - { key: ADMIN_EMAILS, value: tansher@trenston.com }
-      - { key: ANTHROPIC_MODEL_FAST, value: claude-haiku-4-5 }   # low-cost model, on purpose
-      - { key: ANTHROPIC_API_KEY, sync: false }   # optional: fills in listings from a photo and checks photos
+      - { key: PHOTO_HELP, value: "0" }   # "1" turns on the AI photo help, which costs a little per listing
       - { key: MONGO_URL, sync: false }
       - { key: CLERK_SECRET_KEY, sync: false }
       - { key: RESEND_API_KEY, sync: false }

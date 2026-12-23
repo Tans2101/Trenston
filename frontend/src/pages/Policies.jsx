@@ -21,8 +21,8 @@ export const Privacy = () => (
   <Doc title="Privacy" intro="What we keep, who sees it and how to delete it.">
     <Part title="What we keep" items={["Your name and email address, from when you sign in", "The city you choose, or your location blurred to about 1 km if you share it", "The items, photos, wanted posts, alerts, requests and messages you add", "Reports and blocks", "That you confirmed you're allowed to use this, and when"]} />
     <Part title="Who sees it" items={["Anyone can see your items and wanted posts, with your first name, last initial, city, how many items you've given and a rough distance.", "A giver you ask can also see how many items you've received and any missed pickups.", "Only you and the other person see your chat. If one of you reports it, the people who run this site can read it.", "Your email address is never shown to other members."]} />
-    <Part title="Photos"><p>We remove hidden details from photos before saving them, including where they were taken. An automatic check looks at each photo to suggest a description and to spot things that aren't allowed.</p></Part>
-    <Part title="Companies that help us run this"><p>Clerk handles sign-in, MongoDB Atlas stores the data, Cloudflare stores photos, Resend sends email, Anthropic runs the automatic photo check, and Render and Vercel run the site. We don't sell your information or show ads.</p></Part>
+    <Part title="Photos"><p>We remove hidden details from photos before saving them, including where they were taken.</p></Part>
+    <Part title="Companies that help us run this"><p>Clerk handles sign-in, MongoDB Atlas stores the data, Cloudflare stores photos, Resend sends email, and Render and Vercel run the site. We don't sell your information or show ads.</p></Part>
     <Part title="Deleting your data"><p>You can download your data or choose "Delete account" on your account page. That removes your account, items and photos, and blanks your messages. For questions, or if you're a parent who wants a child's account removed, write to <Mail />.</p></Part>
   </Doc>
 );

@@ -17,7 +17,8 @@ from PIL import Image
 import config
 
 log = logging.getLogger("giveaway")
-KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+# Off unless PHOTO_HELP=1, even when a key is present, so it can never cost anything by surprise.
+KEY = os.environ.get("ANTHROPIC_API_KEY", "") if os.environ.get("PHOTO_HELP") == "1" else ""
 MODEL = os.environ.get("ANTHROPIC_MODEL_FAST", "claude-haiku-4-5")
 
 TOOL = {

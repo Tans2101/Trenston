@@ -1,0 +1,13 @@
+# The free server sleeps after a quiet spell. A look every 10 minutes keeps it up,
+# and lets it send pickup reminders. GitHub only runs schedules from the main branch.
+name: Keep awake
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS --retry 6 --retry-delay 15 --retry-all-errors https://helm-company-cockpit.onrender.com/api/health

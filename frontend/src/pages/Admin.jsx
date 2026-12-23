@@ -16,7 +16,7 @@ function Services() {
       <div className="flex flex-wrap items-end justify-between gap-4"><h2 className="text-2xl">Is everything working?</h2><button type="button" className="btn btn-line" onClick={reload}>Check again</button></div>
       <div className="mt-4"><Problem error={error} /></div>
       {!data && !error && <Loading />}
-      {data && <ul className="mt-4 divide-y divide-line border-y border-line">{SERVICES.map(([k, name]) => <li key={k} className="flex flex-wrap justify-between gap-x-6 py-3"><span className="font-semibold">{name}</span><span className={data[k] === "ok" ? "text-navy" : "text-danger"}>{data[k] === "ok" ? "Working" : data[k]}</span></li>)}</ul>}
+      {data && <ul className="mt-4 divide-y divide-line border-y border-line">{SERVICES.map(([k, name]) => <li key={k} className="flex flex-wrap justify-between gap-x-6 py-3"><span className="font-semibold">{name}</span><span className={data[k] === "ok" ? "text-navy" : data[k] === "off" ? "text-gray" : "text-danger"}>{data[k] === "ok" ? "Working" : data[k] === "off" ? "Turned off" : data[k]}</span></li>)}</ul>}
     </section>
   );
 }

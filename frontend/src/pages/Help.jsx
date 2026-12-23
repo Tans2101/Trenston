@@ -5,7 +5,7 @@ import { Questions } from "@/pages/HomeSections";
 const QA = [
   ["Is everything really free?", "Yes. Posts that ask for money are refused. If someone asks you to pay, report the chat."],
   ["How do I get picked?", "Say how you'd use it and when you can collect it. Givers can see how many items you've given and received, and whether you've missed a pickup."],
-  ["Why is my item being checked?", "Some words and photos are held until a person looks at them, because they may be something that isn't allowed. You'll get an update when it's done."],
+  ["Why is my item being checked?", "Some words are held until a person looks at them, because they may be something that isn't allowed. You'll get an update when it's done."],
   ["What if they don't turn up?", "After the agreed time, open the chat and choose \"Plans fell through\". You can say they didn't come. The item goes back up for others."],
   ["How long does an item stay up?", "30 days. We tell you before it comes down, and you can renew it."],
   ["Who can see where I live?", "No one. Others see your city and a rough distance. Agree on a public place to meet."],
