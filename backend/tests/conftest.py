@@ -1,18 +1,67 @@
-"""Shared helpers for Trenston backend integration tests."""
 import os
+import sys
+import uuid
+from io import BytesIO
+from pathlib import Path
 
-import pymongo
+os.environ.update(ENVIRONMENT="development", DEV_AUTH="1", ADMIN_EMAILS="boss@example.com")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pytest
+from fastapi.testclient import TestClient
+from mongomock_motor import AsyncMongoMockClient
+from PIL import Image
+
+import photos
+import server
 
 
-def mongo_db():
-    client = pymongo.MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
-    return client[os.environ.get("DB_NAME", "test_database")]
+def jpeg(**save):
+    buf = BytesIO()
+    Image.new("RGB", (400, 300), (11, 42, 91)).save(buf, "JPEG", **save)
+    return buf.getvalue()
 
 
-def workspace_id_for(session, base_url: str) -> str:
-    return session.get(f"{base_url}/api/auth/me").json()["workspace_id"]
+class Person:
+    def __init__(self, client, name):
+        self.c, self.h, self.id = client, {"Authorization": f"Bearer dev:{name}"}, f"dev_{name}"
+
+    def call(self, method, path, expect=None, **kw):
+        r = self.c.request(method, "/api" + path, headers=self.h, **kw)
+        if expect is not None:
+            assert r.status_code == expect, (r.status_code, r.text)
+        return r.json() if r.content else None
+
+    def get(self, p, expect=200): return self.call("GET", p, expect)
+    def post(self, p, json=None, expect=None): return self.call("POST", p, expect, json=json)
+
+    def give(self, title="Desk lamp", expect=201, photo=None, **over):
+        data = dict(title=title, description="Works fine", category="Home and kitchen", condition="Good", pickup_spot="Main gate", **{})
+        data.update(over)
+        return self.call("POST", "/listings", expect, data=data, files=[("files", ("a.jpg", photo or jpeg(), "image/jpeg"))])
 
 
-def set_workspace_plan(session, base_url: str, plan: str) -> None:
-    ws = workspace_id_for(session, base_url)
-    mongo_db().workspaces.update_one({"workspace_id": ws}, {"$set": {"plan": plan}})
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    if url := os.environ.get("TEST_MONGO_URL"):     # CI runs the same tests on a real database
+        from motor.motor_asyncio import AsyncIOMotorClient
+        database = AsyncIOMotorClient(url, tz_aware=True)[f"t_{uuid.uuid4().hex[:12]}"]
+    else:
+        database = AsyncMongoMockClient(tz_aware=True)["t"]
+    monkeypatch.setattr(server, "db", database)
+    monkeypatch.setattr(photos, "LOCAL_DIR", tmp_path)
+    with TestClient(server.app) as c:
+        yield c
+
+
+@pytest.fixture
+def town(client):
+    boss = Person(client, "boss")
+    made = boss.post("/admin/communities", {"name": "Test School", "pickup_spots": ["Main gate", "Library"]}, 201)
+
+    def person(name, join=True):
+        p = Person(client, name)
+        if join:
+            p.post("/join", {"code": made["code"], "allowed": True, "rules": True}, 200)
+        return p
+    return type("Town", (), {"boss": boss, "person": staticmethod(person), "code": made["code"], "client": client, "id": made["id"]})

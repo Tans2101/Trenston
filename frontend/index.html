@@ -1,105 +1,21 @@
 <!doctype html>
 <html lang="en">
-    <head>
-    <!-- DNS only on every page; Login/SignUp open a full preconnect when needed. -->
-    <link rel="dns-prefetch" href="https://clerk.trenston.com" />
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#FFFFFF" />
-        <script>
-          try {
-            var helmTheme = localStorage.getItem("helm_appearance") || "light";
-            var resolvedHelmTheme = helmTheme === "system"
-              ? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
-              : helmTheme;
-            document.documentElement.dataset.theme = resolvedHelmTheme;
-            document.documentElement.style.colorScheme = resolvedHelmTheme;
-          } catch (e) {}
-        </script>
-        <script>document.documentElement.setAttribute("data-js", "1");</script>
-        <style>
-          /* Each public page ships a plain-text copy inside #root for crawlers and readers
-             without JavaScript. When JavaScript runs, React replaces it, so keep it from
-             flashing as unstyled text first. */
-          html[data-js] #root > [id^="helm-prerender"] { display: none; }
-        </style>
-        <meta name="description" content="Briefing, decisions, financials, and department work in one place. Built for founders and CEOs running real operations, however lean the team." />
-        <meta name="google-site-verification" content="%REACT_APP_GOOGLE_SITE_VERIFICATION%" />
-        <link rel="canonical" href="https://www.trenston.com/" />
-        <!-- Navy medallion tile — Rounded PNG/ICO (Safari ignores SVG favicons), apple-touch for iOS. -->
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.json" />
-        <meta property="og:type" content="website" />
-        <meta property="og:site_name" content="Trenston" />
-        <meta property="og:locale" content="en_US" />
-        <meta property="og:url" content="https://www.trenston.com/" />
-        <meta property="og:title" content="Trenston — Run your business. Don't chase it." />
-        <meta property="og:description" content="Briefing, decisions, financials, and department work in one place. Built for founders and CEOs running real operations, however lean the team." />
-        <meta property="og:image" content="https://www.trenston.com/og-share-v2.png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="Trenston Briefing screen showing revenue, burn and runway, with the line Run your business. Don't chase it." />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Trenston — Run your business. Don't chase it." />
-        <meta name="twitter:description" content="Briefing, decisions, financials, and department work in one place. Built for founders and CEOs running real operations, however lean the team." />
-        <meta name="twitter:image" content="https://www.trenston.com/og-share-v2.png" />
-        <script type="application/ld+json">
-          {
-            "@context": "https://schema.org",
-            "@graph": [
-              {
-                "@type": "Organization",
-                "@id": "https://www.trenston.com/#organization",
-                "name": "Trenston",
-                "alternateName": "Trenston Founder & CEO Operating System",
-                "url": "https://www.trenston.com/",
-                "logo": "https://www.trenston.com/apple-touch-icon.png",
-                "image": "https://www.trenston.com/og-share-v2.png",
-                "email": "contact@trenston.com",
-                "sameAs": [
-                  "https://www.linkedin.com/company/trenston/",
-                  "https://www.instagram.com/usetrenston/"
-                ],
-                "description": "Trenston helps founders and CEOs run real operations, with briefing, decisions, financials, and operations in one place, however lean the team."
-              },
-              {
-                "@type": "WebSite",
-                "@id": "https://www.trenston.com/#website",
-                "name": "Trenston",
-                "alternateName": "Trenston Founder & CEO Operating System",
-                "url": "https://www.trenston.com/",
-                "publisher": { "@id": "https://www.trenston.com/#organization" },
-                "inLanguage": "en"
-              },
-              {
-                "@type": "SoftwareApplication",
-                "@id": "https://www.trenston.com/#software",
-                "name": "Trenston",
-                "applicationCategory": "BusinessApplication",
-                "operatingSystem": "Web",
-                "description": "Operating system for founders and CEOs: briefing, decisions, financials, and department work in one place.",
-                "publisher": { "@id": "https://www.trenston.com/#organization" },
-                "offers": [
-                  { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
-                  { "@type": "Offer", "name": "Starter", "price": "15", "priceCurrency": "USD" },
-                  { "@type": "Offer", "name": "Growth", "price": "39", "priceCurrency": "USD" },
-                  { "@type": "Offer", "name": "Business", "price": "99", "priceCurrency": "USD" }
-                ]
-              }
-            ]
-          }
-        </script>
-        <!-- Self-hosted typeface (Inter, variable with Display optical size) — no Google Fonts CDN -->
-        <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="/fonts/fonts.css" />
-        <title>Trenston</title>
-    </head>
-    <body>
-        <noscript>The Trenston app needs JavaScript. You can still read about it on the <a href="/features">features</a> and <a href="/pricing">pricing</a> pages.</noscript>
-        <div id="root"></div>
-        <script type="module" src="/src/index.jsx"></script>
-    </body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Trenston: give things away in your community</title>
+    <meta name="description" content="List things you don't need. People in your school or building ask for them, and you pick who gets each one. Everything is free." />
+    <meta property="og:title" content="Give it away. Someone nearby needs it." />
+    <meta property="og:description" content="A free giveaway board for schools and residential buildings." />
+    <meta name="theme-color" content="#0B2A5B" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

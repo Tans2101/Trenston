@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import ReportDialog from "@/components/ReportDialog";
+import { Confirm, Empty, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
+import { api } from "@/lib/api";
+import { ago, REQUEST_LABEL } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { useLoad } from "@/lib/useLoad";
+
+const label = (r) => (r.status === "pending" && r.i_am === "giver" ? "Asked for your item" : REQUEST_LABEL[r.status]);
+const Thumb = ({ src }) => <div className="h-14 w-16 shrink-0 bg-mist">{src && <img src={src} alt="" className="h-full w-full object-cover" />}</div>;
+
+export default function Messages() {
+  const { data, error, reload } = useLoad("/requests", 20000);
+  return (
+    <Page narrow>
+      <h1 className="text-3xl sm:text-4xl">Messages</h1>
+      <div className="mt-7">
+        {error && <Problem error={error} retry={reload} />}
+        {!data && !error && <Loading />}
+        {data && !data.length && <Empty title="No requests yet"><p>When you ask for something, or someone asks for yours, it shows up here.</p><Link to="/browse" className="btn mt-5">See what's free</Link></Empty>}
+        {!!data?.length && (
+          <ul className="divide-y divide-line border-y border-line">
+            {data.map((r) => (
+              <li key={r.id}>
+                <Link to={r.status === "pending" && r.i_am === "giver" ? `/item/${r.listing.id}` : `/messages/${r.id}`} className="flex items-center gap-4 py-4 hover:bg-mist">
+                  <Thumb src={r.listing?.photo} />
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate ${r.unread ? "font-semibold" : ""}`}>{r.listing?.title || "Removed item"}</span>
+                    <span className="block truncate text-sm text-gray">{r.person?.name}, {ago(r.updated_at)}</span>
+                  </span>
+                  {r.unread && <span className="h-2.5 w-2.5 shrink-0 bg-navy"><span className="sr-only">Unread</span></span>}
+                  <Tag strong={r.status === "accepted"}>{label(r)}</Tag>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Page>
+  );
+}
+
+export function Conversation() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { refresh } = useSession();
+  const { data, error, reload } = useLoad(`/requests/${id}`, 5000);
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(null);
+  const send = useAction();
+  const act = useAction();
+  const end = useRef(null);
+  const total = data?.messages.length;
+
+  useEffect(() => { if (total) { refresh(); if (total > 1) end.current?.scrollIntoView({ block: "nearest" }); } }, [total, refresh]);
+
+  if (!data) return <Page narrow>{error ? <><Problem error={error} retry={reload} /><Link className="link mt-5 inline-block py-2" to="/messages">Back to messages</Link></> : <Loading />}</Page>;
+  const giver = data.i_am === "giver";
+  const who = data.person.name;
+  const go = (action) => act.run(async () => { try { await api(`/requests/${id}/${action}`, { method: "POST" }); } finally { await reload(); refresh(); } });
+  const HELP = {
+    pending: giver ? `Pick ${who} to open the chat.` : `Waiting for ${who} to choose. If you're picked, the chat opens here.`,
+    declined: "This request was declined.", withdrawn: "This request was withdrawn.", released: "This pickup fell through, so the item went back up.",
+    collected: "Collected. Thanks for keeping it in use.", closed: "This request is closed.",
+  };
+  return (
+    <Page narrow>
+      <Link to="/messages" className="link inline-block py-2 text-sm">All messages</Link>
+      <div className="mt-2 flex items-center gap-4 border-b border-line pb-4">
+        <Thumb src={data.listing?.photo} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-2xl">{who}</h1>
+          <p className="truncate text-gray">{data.listing ? <Link className="link" to={`/item/${data.listing.id}`}>{data.listing.title}</Link> : "Removed item"}</p>
+        </div>
+        <Tag strong={data.status === "accepted"}>{label(data)}</Tag>
+      </div>
+
+      {data.status === "accepted" && (
+        <div className="border-b border-line bg-navy-soft px-4 py-4">
+          <p><span className="font-semibold">Pickup spot: {data.listing.pickup_spot}.</span> Meet in the daytime, and don't share your home address.</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" className="btn" disabled={act.busy} onClick={() => setAsking("collected")}>Mark as collected</button>
+            <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => setAsking("release")}>Plans fell through</button>
+          </div>
+        </div>
+      )}
+      <ol className="space-y-3 py-6" aria-live="polite" aria-label="Chat">
+        {data.messages.map((m) => (
+          <li key={m.id} className={`flex ${m.mine ? "justify-end" : ""}`}>
+            <div className={`max-w-[80%] px-4 py-2.5 ${m.mine ? "bg-navy text-white" : "bg-mist"}`}>
+              <span className="sr-only">{m.mine ? "You" : who}: </span>
+              <p className="whitespace-pre-wrap break-words">{m.body}</p>
+              <p className={`mt-1 text-xs ${m.mine ? "text-[#D5DDEC]" : "text-gray"}`}>{ago(m.created_at)}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div ref={end} />
+      {data.can_chat ? (
+        <form className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); send.run(async () => { await api(`/requests/${id}/messages`, { method: "POST", json: { message: text } }); setText(""); await reload(); }); }}>
+          <div className="flex-1"><label className="sr-only" htmlFor="text">Message</label>
+            <textarea id="text" rows={2} className="input block resize-none" value={text} onChange={(e) => setText(e.target.value)} required maxLength={1000} placeholder={`Message ${who}`}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} /></div>
+          <button className="btn" type="submit" disabled={send.busy}>Send</button>
+        </form>
+      ) : <p className="border border-line px-4 py-3 text-gray">{data.blocked ? "You can't message each other." : HELP[data.status]}</p>}
+      <div className="mt-3 space-y-3"><Problem error={send.error} /><Problem error={act.error} /></div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">
+        {data.status === "pending" && giver && <Link className="btn text-white" to={`/item/${data.listing.id}`}>See everyone who asked</Link>}
+        {data.status === "pending" && !giver && <button type="button" className="link py-2" disabled={act.busy} onClick={() => go("withdraw")}>Withdraw request</button>}
+        <button type="button" className="link py-2" onClick={() => setAsking("report")}>Report chat</button>
+        {!data.blocked && <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {who}</button>}
+      </div>
+
+      <ReportDialog open={asking === "report"} onClose={() => setAsking(null)} kind="conversation" targetId={id} />
+      <Confirm open={asking === "collected"} onClose={() => setAsking(null)} title="Has it been handed over?" action="Yes, it's collected" onConfirm={async () => { await api(`/requests/${id}/collected`, { method: "POST" }); await reload(); refresh(); }}>
+        This closes the chat and can't be undone.
+      </Confirm>
+      <Confirm open={asking === "release"} onClose={() => setAsking(null)} title="Cancel this pickup?" action="Cancel pickup" danger onConfirm={async () => { await api(`/requests/${id}/release`, { method: "POST" }); await reload(); refresh(); }}>
+        The chat closes and the item goes back up for others.
+      </Confirm>
+      <Confirm open={asking === "block"} onClose={() => setAsking(null)} title={`Block ${who}?`} action="Block" danger onConfirm={async () => { await api(`/blocks/${data.person.id}`, { method: "POST" }); navigate("/messages"); }}>
+        You won't see each other's items or messages, and any pickup between you is cancelled. They aren't told.
+      </Confirm>
+    </Page>
+  );
+}

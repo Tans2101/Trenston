@@ -1,38 +1,8 @@
 {
-  "name": "Trenston",
-  "short_name": "Trenston",
-  "description": "CEO operating system: briefing, decisions, financials, and department lanes in one cockpit.",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#F5F0E6",
-  "theme_color": "#F5F0E6",
+  "name": "Trenston", "short_name": "Trenston", "start_url": "/browse", "display": "standalone",
+  "background_color": "#FFFFFF", "theme_color": "#0B2A5B",
   "icons": [
-    {
-      "src": "/favicon-16x16.png",
-      "sizes": "16x16",
-      "type": "image/png"
-    },
-    {
-      "src": "/favicon-32x32.png",
-      "sizes": "32x32",
-      "type": "image/png"
-    },
-    {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png"
-    },
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

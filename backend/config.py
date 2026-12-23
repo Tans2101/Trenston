@@ -1,0 +1,52 @@
+"""Settings, all from environment variables."""
+from __future__ import annotations
+
+import os
+
+ENVIRONMENT = os.environ.get("ENVIRONMENT", "production").strip().lower()
+IS_DEV = ENVIRONMENT == "development"
+# Fake sign-in for local work and tests. Needs both switches, so it can never be on in production.
+DEV_AUTH = IS_DEV and os.environ.get("DEV_AUTH") == "1"
+
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+# Deliberately not DB_NAME: that variable still points at the old Trenston data on Render.
+MARKET_DB_NAME = os.environ.get("MARKET_DB_NAME", "giveaway")
+
+APP_URL = os.environ.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
+ORIGINS = sorted({
+    o.strip().rstrip("/")
+    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
+    if o.strip()
+} | ({"http://localhost:3000"} if IS_DEV else set()))
+
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in (os.environ.get("ADMIN_EMAILS") or os.environ.get("ANALYTICS_ADMIN_EMAIL") or "").split(",")
+    if e.strip()
+}
+
+CLERK_SECRET_KEY = os.environ.get("CLERK_SECRET_KEY", "")
+CLERK_JWKS_URL = os.environ.get("CLERK_JWKS_URL", "https://clerk.trenston.com/.well-known/jwks.json")
+CLERK_ISSUER = (os.environ.get("CLERK_JWT_ISSUER") or CLERK_JWKS_URL.split("/.well-known")[0]).rstrip("/")
+
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "")
+
+R2_BUCKET = os.environ.get("R2_BUCKET_NAME", "")
+R2_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+R2_ENDPOINT = (os.environ.get("R2_ENDPOINT") or (
+    f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com" if os.environ.get("R2_ACCOUNT_ID") else ""
+)).rstrip("/")
+
+CATEGORIES = [
+    "Books and school", "Clothes and shoes", "Electronics", "Furniture", "Home and kitchen",
+    "Sports", "Toys and games", "Baby and kids", "Other",
+]
+CONDITIONS = ["Like new", "Good", "Worn but works", "Needs repair"]
+REPORT_REASONS = ["Not free or asking for money", "Banned or unsafe item", "Harassment", "Scam or fake", "No-show", "Other"]
+
+LISTING_DAYS = 30
+MAX_PHOTOS = 4
+MAX_PHOTO_BYTES = 12 * 1024 * 1024
+REPORTS_TO_HIDE = 3

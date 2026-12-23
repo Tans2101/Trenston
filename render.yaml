@@ -1,257 +1,30 @@
-# Render Blueprint — Trenston API
-# Production database is MongoDB Atlas (MONGO_URL). Do not provision a second Mongo.
-# If a leftover helm-mongo private service still exists on Render, delete it after
-# confirming /api/health shows Atlas.
-# https://render.com/docs/blueprint-spec
+# API on Render. Secrets are set in the dashboard, never here.
 services:
   - type: web
-    name: helm-company-cockpit
+    name: helm-company-cockpit   # existing service name; renaming it would change the API address
     runtime: python
     plan: starter
     repo: https://github.com/Tans2101/Trenston
     branch: main
     autoDeployTrigger: commit
     rootDir: backend
-    buildCommand: pip install --upgrade pip && pip install -r requirements-prod.txt && python scripts/check_prod_env.py && python -c "import storage, pagination, document_cleanup, rate_limit, weekly_pack_export, department_report_drafts, financial_export, credential_crypto"
+    buildCommand: pip install --upgrade pip && pip install -r requirements-prod.txt
     startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: USE_ATLAS_MONGO
-        value: "true"
-      - key: MONGO_URL
-        sync: false
-      - key: DB_NAME
-        value: trenston
-      - key: SESSION_SECRET
-        generateValue: true
-      - key: OAUTH_STATE_SECRET
-        generateValue: true
-      - key: FRONTEND_URL
-        value: https://www.trenston.com
-      - key: APP_URL
-        value: https://www.trenston.com
-      # helmcontrol.online is still owned and 301s to trenston.com via frontend/vercel.json.
-      # Keep in CORS so any browser that hits the old host before the redirect completes
-      # does not fail preflight. Remove both helmcontrol origins after 2026-12-31 if
-      # Search Console / logs show negligible legacy traffic (see docs/TRENSTON_MIGRATION.md).
-      - key: CORS_ORIGINS
-        value: https://www.trenston.com,https://trenston.com,https://www.helmcontrol.online,https://helmcontrol.online
-      - key: COOKIE_DOMAIN
-        value: trenston.com
-      - key: COOKIE_SECURE
-        value: "true"
-      - key: COOKIE_SAMESITE
-        value: "lax"
-      - key: ALLOW_DEMO_LOGIN
-        value: "false"
-      - key: DEMO_RESET_ENABLED
-        value: "false"
-      - key: ENVIRONMENT
-        value: "production"
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: ANTHROPIC_MODEL
-        value: claude-sonnet-5
-      - key: CLERK_SECRET_KEY
-        sync: false
-        # Must be sk_live_ from the clerk.trenston.com Clerk instance (same as CLERK_PUBLISHABLE_KEY).
-      - key: CLERK_WEBHOOK_SIGNING_SECRET
-        sync: false
-        # From Clerk Dashboard → Webhooks → endpoint signing secret (whsec_…).
-        # Required for POST /api/webhook/clerk (user.deleted session revocation).
-      - key: CLERK_PUBLISHABLE_KEY
-        value: pk_live_Y2xlcmsudHJlbnN0b24uY29tJA
-      - key: CLERK_JWKS_URL
-        value: https://clerk.trenston.com/.well-known/jwks.json
-      - key: CLERK_PRIMARY_ORIGIN
-        value: https://www.trenston.com
-      - key: SETUP_SECRET
-        generateValue: true
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_PICKER_API_KEY
-        sync: false
-        # Google Cloud → APIs & Services → Credentials → API key, restricted to the
-        # Google Picker API and HTTP referrers https://www.trenston.com/*. Powers "Import from Drive".
-      - key: GOOGLE_CLOUD_PROJECT_NUMBER
-        sync: false
-        # Google Cloud → Project settings → Project number (digits only). Drive picker app id.
-      - key: QUICKBOOKS_CLIENT_ID
-        sync: false
-      - key: QUICKBOOKS_CLIENT_SECRET
-        sync: false
-      - key: QUICKBOOKS_ENV
-        value: production
-      - key: XERO_CLIENT_ID
-        sync: false
-      - key: XERO_CLIENT_SECRET
-        sync: false
-      - key: HUBSPOT_CLIENT_ID
-        sync: false
-      - key: HUBSPOT_CLIENT_SECRET
-        sync: false
-      - key: INTEGRATION_ENCRYPTION_KEY
-        sync: false
-        # Fernet key for OAuth / ERP credentials at rest. Generate with:
-        # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-        # Never commit the real value. After setting, run:
-        # python scripts/migrate_encrypt_integration_tokens.py
-      - key: R2_ACCOUNT_ID
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: R2_BUCKET_NAME
-        sync: false
-      - key: R2_ENDPOINT
-        sync: false
-      - key: PADDLE_API_KEY
-        sync: false
-      - key: PADDLE_CLIENT_TOKEN
-        sync: false
-      - key: PADDLE_PRICE_ID_STARTER
-        sync: false
-      - key: PADDLE_PRICE_ID_GROWTH
-        sync: false
-      - key: PADDLE_PRICE_ID_BUSINESS
-        sync: false
-      - key: PADDLE_WEBHOOK_SECRET
-        sync: false
-      - key: PADDLE_ENV
-        value: production
-      - key: BILLING_ENFORCED
-        value: "true"
-      - key: RESEND_API_KEY
-        sync: false
-      - key: SENDER_EMAIL
-        sync: false
-        # After Resend verifies send.trenston.com, set:
-        # Trenston <contact@trenston.com>
-        # Until then, Resend will reject sends from this domain.
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: ANALYTICS_ADMIN_EMAIL
-        value: tansher@trenston.com
-
-  - type: cron
-    name: helm-retention-checks
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "0 13 * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_retention_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: RETENTION_CRON_URL
-        value: https://www.trenston.com/api/internal/run-retention-checks
-
-  - type: cron
-    name: helm-accounting-sync
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "15 * * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_accounting_sync_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: ACCOUNTING_SYNC_CRON_URL
-        value: https://www.trenston.com/api/internal/run-accounting-sync
-
-  # Daily insights refresh + high-severity email/Slack.
-  # Fixed 12:00 UTC for a first pass (not yet per-workspace timezone).
-  - type: cron
-    name: helm-daily-alerts
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "0 12 * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_daily_alerts_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: DAILY_ALERTS_CRON_URL
-        value: https://www.trenston.com/api/internal/run-daily-alerts
-
-  # Monday briefing emailed to CEO/owner. Runs hourly; each workspace is sent
-  # once, at the first run after 07:00 Monday in its own timezone (the job
-  # itself decides who is due). Paid plans also get the CEO pack PDF attached.
-  - type: cron
-    name: helm-weekly-digest
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "0 * * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_weekly_digest_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: WEEKLY_DIGEST_CRON_URL
-        value: https://www.trenston.com/api/internal/run-weekly-digest
-
-  # Daily ops briefing email (Sales / Procurement / Production / Maintenance).
-  # Separate from weekly pack PDF and from noon insights alerts.
-  # Fixed 03:00 UTC (~08:30 IST) — no per-workspace timezone field yet.
-  - type: cron
-    name: helm-daily-briefing
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "0 3 * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_daily_briefing_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: INTERNAL_CRON_SECRET
-        sync: false
-      - key: DAILY_BRIEFING_CRON_URL
-        value: https://www.trenston.com/api/internal/run-daily-briefing
-
-  # Purge uncommitted bill/receipt uploads older than DOC_ORPHAN_RETENTION_DAYS (default 7).
-  # Admin route uses SETUP_SECRET (X-Setup-Secret), not INTERNAL_CRON_SECRET.
-  - type: cron
-    name: helm-orphan-doc-cleanup
-    runtime: python
-    plan: starter
-    repo: https://github.com/Tans2101/Trenston
-    branch: main
-    rootDir: backend
-    schedule: "30 4 * * *"
-    buildCommand: pip install --upgrade pip
-    startCommand: python scripts/run_orphan_cleanup_cron.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.15"
-      - key: SETUP_SECRET
-        sync: false
-      - key: ORPHAN_CLEANUP_CRON_URL
-        value: https://www.trenston.com/api/admin/cleanup-orphaned-documents
+      - { key: PYTHON_VERSION, value: "3.12.15" }
+      - { key: ENVIRONMENT, value: production }
+      - { key: MARKET_DB_NAME, value: giveaway }   # separate from the old "trenston" database
+      - { key: APP_URL, value: https://www.trenston.com }
+      - { key: CORS_ORIGINS, value: "https://www.trenston.com,https://trenston.com" }
+      - { key: CLERK_JWKS_URL, value: https://clerk.trenston.com/.well-known/jwks.json }
+      - { key: ADMIN_EMAILS, value: tansher@trenston.com }
+      - { key: MONGO_URL, sync: false }
+      - { key: CLERK_SECRET_KEY, sync: false }
+      - { key: RESEND_API_KEY, sync: false }
+      - { key: SENDER_EMAIL, sync: false }
+      - { key: R2_ACCOUNT_ID, sync: false }
+      - { key: R2_ACCESS_KEY_ID, sync: false }
+      - { key: R2_SECRET_ACCESS_KEY, sync: false }
+      - { key: R2_BUCKET_NAME, sync: false }
+      - { key: R2_ENDPOINT, sync: false }
