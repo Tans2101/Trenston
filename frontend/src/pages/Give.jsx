@@ -8,7 +8,7 @@ import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
-const BLANK = { title: "", description: "", category: "", condition: "" };
+const BLANK = { title: "", description: "", category: "", condition: "", contact: "", contact_for: "picked" };
 
 export default function Give() {
   const { id } = useParams();
@@ -28,7 +28,7 @@ export default function Give() {
   const add = useAction();
   const save = useAction();
 
-  useEffect(() => { if (item) setForm(Object.fromEntries(Object.keys(BLANK).map((k) => [k, item[k]]))); }, [item]);
+  useEffect(() => { if (item) setForm(Object.fromEntries(Object.keys(BLANK).map((k) => [k, item[k] || BLANK[k]]))); }, [item]);
   const latest = useRef(pics);
   latest.current = pics;
   useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
@@ -41,7 +41,7 @@ export default function Give() {
       const body = new FormData();
       body.append("file", blob, "photo.jpg");
       const { draft: d, allowed } = await api("/listings/draft", { method: "POST", form: body });
-      if (d) setForm((f) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, f[k] || d[k]])));
+      if (d) setForm((f) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, f[k] || d[k] || BLANK[k]])));
       setHelp(!allowed ? "This may be something you can't give here. Check the rules first." : d ? "We filled in what we could see. Check it before you post." : "");
     } catch { setHelp(""); }
   };
@@ -119,6 +119,15 @@ export default function Give() {
         </div>
         <div className="grid gap-6 sm:grid-cols-2">{choice("category", "Category", options.categories)}{choice("condition", "Condition", options.conditions)}</div>
         {!id && <div><PlacePicker value={place} onChange={setPlace} label="Where is it?" /><p className="mt-1.5 text-sm text-gray">Others see the city and a rough distance, never your address.</p></div>}
+        <div>
+          <label className="label" htmlFor="contact">Contact details <span className="font-normal text-gray">(optional)</span></label>
+          <input id="contact" className="input" value={form.contact} onChange={set("contact")} maxLength={80} placeholder="Messenger, Viber or phone" autoComplete="off" />
+          <p className="mt-1.5 text-sm text-gray">People can always message you here, so you don't need this. Under 18? Leave it out, or use a parent's.</p>
+          {form.contact.trim() && (
+            <div className="mt-4"><label className="label" htmlFor="contact_for">Who can see them?</label>
+              <select id="contact_for" className="input" value={form.contact_for} onChange={set("contact_for")}><option value="picked">Only the person I pick</option><option value="members">Any signed-in member</option></select></div>
+          )}
+        </div>
         <Problem error={save.error} />
         <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Put it up for grabs"}</button>
       </form>

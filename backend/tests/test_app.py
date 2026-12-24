@@ -23,12 +23,12 @@ def test_full_handover(town):
     assert [i["id"] for i in ben.get("/listings")["items"]] == [item["id"]]
     r1, r2 = ask(ben, item), ask(cai, item)
     assert ana.get("/me")["unread"] == 2
-    ben.post(f"/requests/{r1['id']}/messages", {"message": "hi"}, 409)          # chat is closed until picked
+    ana.post(f"/requests/{r1['id']}/messages", {"message": "Sure, when?"}, 201)  # either side can talk before anyone is picked
     ana.post(f"/requests/{r1['id']}/accept", expect=200)
     ana.post(f"/requests/{r2['id']}/accept", expect=409)                        # can't promise it twice
     ben.post(f"/requests/{r1['id']}/messages", {"message": "Friday at 3?"}, 201)
     chat = ana.get(f"/requests/{r1['id']}")
-    assert [m["body"] for m in chat["messages"]] == ["Could I have this?", "Friday at 3?"] and chat["can_chat"]
+    assert [m["body"] for m in chat["messages"]] == ["Could I have this?", "Sure, when?", "Friday at 3?"] and chat["can_chat"]
     ben.post(f"/requests/{r1['id']}/collected", expect=200)
     assert ben.get("/listings")["items"] == []
     assert ana.get("/me")["given"] == 1 and ben.get("/me")["received"] == 1
@@ -203,9 +203,9 @@ def test_search_limits_and_names(town):
     assert len(found) == 1 and found[0]["giver"]["name"] == "Ana S."
     assert ben.get("/listings?q=.*")["items"] == []                             # search text isn't a pattern
     ben.call("PATCH", "/me", 422, json={"name": "0917 123 4567"})
-    items = [ana.give(f"Item {i}") for i in range(7)]
+    items = [ana.give(f"Item {i}") for i in range(11)]
     codes = [ben.call("POST", f"/listings/{i['id']}/requests", json={"message": "hi"}) for i in items]
-    assert "requests waiting" in codes[-1]["detail"] and all("id" in c for c in codes[:6])
+    assert "requests waiting" in codes[-1]["detail"] and all("id" in c for c in codes[:10])
 
 
 def test_delete_account_cleans_up(town):
@@ -357,3 +357,60 @@ def test_admin_report_log_and_own_data(town):
     mine = ben.get("/me/data")
     assert mine["account"]["email"] == "ben@example.com" and mine["requests"][0]["message"] == "Could I have this?"
     assert ana.id not in str(mine)
+
+
+def test_an_asker_waits_after_three_messages(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    r = ask(ben, ana.give())["id"]
+    for _ in range(2):
+        ben.post(f"/requests/{r}/messages", {"message": "hello?"}, 201)
+    ben.post(f"/requests/{r}/messages", {"message": "hello??"}, 409)
+    seen = ben.get(f"/requests/{r}")
+    assert seen["must_wait"] and not seen["can_chat"]
+    ana.post(f"/requests/{r}/messages", {"message": "Hi, yes"}, 201)
+    ben.post(f"/requests/{r}/messages", {"message": "Great"}, 201)
+    ana.post(f"/requests/{r}/decline", expect=200)
+    ben.post(f"/requests/{r}/messages", {"message": "Why?"}, 409)
+
+
+def test_marking_an_item_gone(town):
+    ana, ben, cai, dee = (town.person(n) for n in ("ana", "ben", "cai", "dee"))
+    lamp, chair = ana.give(), ana.give("Chair", contact="Viber 0917 123 4567", contact_for="members")
+    r1, r2, r3 = ask(ben, lamp)["id"], ask(cai, lamp)["id"], ask(ben, chair)["id"]
+    ana.post(f"/requests/{r2}/accept", expect=200)
+    ben.post(f"/listings/{lamp['id']}/gone", {}, 404)                           # only the giver
+    ana.post(f"/listings/{lamp['id']}/gone", {"request_id": r3}, 409)           # a request for something else
+    ana.post(f"/listings/{lamp['id']}/gone", {"request_id": r1}, 200)           # went to ben, though cai was picked
+    ana.post(f"/listings/{lamp['id']}/gone", {}, 409)
+    assert [p.get(f"/requests/{r}")["status"] for p, r in ((ben, r1), (cai, r2))] == ["collected", "closed"]
+    assert any("This one has gone" in t for t in texts(cai)) and any("you have it now" in t for t in texts(ben))
+    ana.post(f"/listings/{chair['id']}/gone", {}, 200)                          # went to someone who isn't on here
+    assert ben.get(f"/requests/{r3}")["status"] == "closed"
+    assert ana.get("/me")["given"] == 1 and dee.get("/listings")["items"] == []  # only a handover to a member counts
+    link = town.client.get(f"/api/v1/listings/{chair['id']}").json()            # a shared link still explains itself
+    assert link["status"] == "collected" and link["contact_for"] is None
+    set_row(town, "listings", chair["id"], collected_at=server.now() - timedelta(days=30))
+    assert town.client.get(f"/api/v1/listings/{chair['id']}").status_code == 404
+
+
+def test_contact_details_reach_only_who_the_giver_chose(town):
+    ana, ben, cai = (town.person(n) for n in ("ana", "ben", "cai"))
+    number = "0917 123 4567"
+    ana.give(contact="GCash 500", expect=422)
+    shut, wide = ana.give(contact=number), ana.give("Chair", contact=number, contact_for="members")
+    assert number not in str([ben.get("/listings"), ben.get(f"/listings/{shut['id']}"), ben.get(f"/listings/{wide['id']}"), town.boss.get("/admin/queue")])
+    assert town.client.get(f"/api/v1/listings/{wide['id']}/contact").status_code == 401     # never public
+    assert cai.get(f"/listings/{wide['id']}/contact")["contact"] == number
+    cai.get(f"/listings/{shut['id']}/contact", 404)
+    r = ask(ben, shut)["id"]
+    ben.get(f"/listings/{shut['id']}/contact", 404)                             # asking isn't enough
+    assert "contact" not in ben.get(f"/requests/{r}")
+    ana.post(f"/requests/{r}/accept", expect=200)
+    assert ben.get(f"/requests/{r}")["contact"] == number
+    body = dict(title="Chair", description="", category="Furniture", condition="Good")
+    ana.call("PUT", f"/listings/{wide['id']}", 200, json=body)
+    assert ana.get(f"/listings/{wide['id']}")["contact"] == number              # an edit that doesn't mention it keeps it
+    ana.call("PUT", f"/listings/{wide['id']}", 200, json={**body, "contact": ""})
+    cai.get(f"/listings/{wide['id']}/contact", 404)
+    cai.post(f"/blocks/{ana.id}", expect=200)
+    cai.get(f"/listings/{shut['id']}/contact", 404)

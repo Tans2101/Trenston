@@ -1,42 +1,78 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ReportDialog from "@/components/ReportDialog";
 import { Confirm, Dialog, Empty, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ago, localInput, pickupTime, REQUEST_LABEL } from "@/lib/format";
+import { ago, history, localInput, pickupTime, REQUEST_LABEL } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
-const label = (r) => (r.status === "pending" && r.i_am === "giver" ? "Asked for your item" : REQUEST_LABEL[r.status]);
+const label = (r) => (r.i_am === "giver" && r.status === "pending" ? "Asked you" : r.i_am === "giver" && r.status === "collected" ? "Gone" : REQUEST_LABEL[r.status]);
 const Thumb = ({ src }) => <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-mist">{src && <img src={src} alt="" className="h-full w-full object-cover" />}</div>;
+const Dot = ({ on, children }) => <span className={`h-2.5 w-2.5 shrink-0 ${on ? "bg-navy" : ""}`}>{on && <span className="sr-only">{children}</span>}</span>;
 
-export default function Messages() {
+function Chats() {
   const { data, error, reload } = useLoad("/requests", 20000);
   return (
+    <>
+      {error && <Problem error={error} retry={reload} />}
+      {!data && !error && <Loading />}
+      {data && !data.length && <Empty title="No conversations yet"><p>Message someone about their item, or give something away, and it starts here.</p><Link to="/" className="btn mt-5">Look around</Link></Empty>}
+      <ul className="divide-y divide-line border-y border-line empty:hidden">
+        {data?.map((r) => (
+          <li key={r.id}>
+            <Link to={`/messages/${r.id}`} className="flex items-center gap-4 py-4 hover:bg-mist">
+              <Thumb src={r.listing?.photo} />
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate ${r.unread ? "font-semibold" : ""}`}>{r.person?.name}</span>
+                <span className="block truncate text-sm text-gray">{r.listing?.title || "Removed item"}, {ago(r.updated_at)}</span>
+              </span>
+              <Dot on={r.unread}>Unread</Dot>
+              <Tag strong={r.status === "accepted"}>{label(r)}</Tag>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function News() {
+  const { refresh } = useSession();
+  const { data, error, reload } = useLoad("/updates");
+  useEffect(() => { if (data) refresh(); }, [data, refresh]);
+  // Anything about a conversation is already in the other list.
+  const rows = data?.filter((u) => !u.path.startsWith("/messages/"));
+  return (
+    <>
+      <Problem error={error} retry={reload} />
+      {!data && !error && <Loading />}
+      {rows && !rows.length && <Empty title="Quiet so far"><p>Alerts and news about your items land here. To set an alert, search for something and choose "Tell me when one turns up".</p></Empty>}
+      <ul className="divide-y divide-line border-y border-line empty:hidden">
+        {rows?.map((u) => (
+          <li key={u.id}><Link to={u.path} className="flex items-center gap-3 py-4 hover:bg-mist">
+            <Dot on={u.new}>New</Dot>
+            <span className="min-w-0"><span className={`block break-words ${u.new ? "font-semibold" : ""}`}>{u.text}</span><span className="text-sm text-gray">{ago(u.created_at)}</span></span>
+          </Link></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export default function Messages() {
+  const [params] = useSearchParams();
+  const { me } = useSession();
+  const news = params.get("show") === "updates";
+  const tab = (on) => `inline-flex min-h-[44px] items-center border-b-2 ${on ? "border-navy font-semibold" : "border-transparent text-gray hover:text-ink"}`;
+  return (
     <Page narrow>
-      <h1 className="text-3xl sm:text-4xl">Messages</h1>
-      <div className="mt-7">
-        {error && <Problem error={error} retry={reload} />}
-        {!data && !error && <Loading />}
-        {data && !data.length && <Empty title="No conversations yet"><p>Ask for something you like, or give something away, and it starts here.</p><Link to="/" className="btn mt-5">Look around</Link></Empty>}
-        {!!data?.length && (
-          <ul className="divide-y divide-line border-y border-line">
-            {data.map((r) => (
-              <li key={r.id}>
-                <Link to={r.status === "pending" && r.i_am === "giver" ? `/item/${r.listing.id}` : `/messages/${r.id}`} className="flex items-center gap-4 py-4 hover:bg-mist">
-                  <Thumb src={r.listing?.photo} />
-                  <span className="min-w-0 flex-1">
-                    <span className={`block truncate ${r.unread ? "font-semibold" : ""}`}>{r.listing?.title || "Removed item"}</span>
-                    <span className="block truncate text-sm text-gray">{r.person?.name}, {ago(r.updated_at)}</span>
-                  </span>
-                  {r.unread && <span className="h-2.5 w-2.5 shrink-0 bg-navy"><span className="sr-only">Unread</span></span>}
-                  <Tag strong={r.status === "accepted"}>{label(r)}</Tag>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <h1 className="text-3xl sm:text-4xl">Inbox</h1>
+      <nav aria-label="Inbox" className="mt-5 flex gap-6 border-b border-line">
+        <Link to="/messages" replace className={tab(!news)} aria-current={!news ? "page" : undefined}>Messages{me.unread ? ` (${me.unread})` : ""}</Link>
+        <Link to="/messages?show=updates" replace className={tab(news)} aria-current={news ? "page" : undefined}>Updates{me.updates ? ` (${me.updates})` : ""}</Link>
+      </nav>
+      <div className="mt-6">{news ? <News /> : <Chats />}</div>
     </Page>
   );
 }
@@ -90,13 +126,13 @@ export function Conversation() {
   const who = data.person.name;
   const go = (action) => act.run(async () => { try { await api(`/requests/${id}/${action}`, { method: "POST" }); } finally { await reload(); refresh(); } });
   const HELP = {
-    pending: giver ? `Pick ${who} to open the chat.` : `Waiting for ${who} to choose. If you're picked, the chat opens here.`,
-    declined: "The giver chose someone else this time.", withdrawn: "This request was withdrawn.", released: "This pickup fell through, so the item went back up.",
-    collected: giver ? "Gone to someone who wanted it. Nice one." : "It's yours. Enjoy it.", closed: "This request is closed.",
+    pending: `You've sent three messages. Give ${who} a chance to reply.`,
+    declined: giver ? "You said no to this one." : "The giver said no this time.", withdrawn: "This request was withdrawn.", released: "This pickup fell through, so the item went back up.",
+    collected: giver ? `Gone to ${who}. Nice one.` : "It's yours. Enjoy it.", closed: "This one has gone. Good things keep turning up.",
   };
   return (
     <Page narrow>
-      <Link to="/messages" className="link inline-block py-2 text-sm">All messages</Link>
+      <Link to="/messages" className="link inline-block py-2 text-sm">Back to inbox</Link>
       <div className="mt-2 flex items-center gap-4 border-b border-line pb-4">
         <Thumb src={data.listing?.photo} />
         <div className="min-w-0 flex-1">
@@ -106,13 +142,28 @@ export function Conversation() {
         <Tag strong={data.status === "accepted"}>{label(data)}</Tag>
       </div>
 
+      {data.status === "pending" && (
+        <div className="mt-4 rounded-[10px] bg-navy-soft px-4 py-4">
+          {giver ? (
+            <>
+              <p><span className="font-semibold">Happy for {who} to have it?</span> <span className="block text-sm text-gray">{history(data.person)}</span></p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button type="button" className="btn" disabled={act.busy} onClick={() => go("accept")}>Pick {who}</button>
+                <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => go("decline")}>No thanks</button>
+                <Link className="link py-2 text-sm" to={`/item/${data.listing.id}`}>See everyone who asked</Link>
+              </div>
+            </>
+          ) : <p><span className="font-semibold">{who} picks who gets it.</span> Say when you could collect it. That helps them choose.</p>}
+        </div>
+      )}
       {data.status === "accepted" && (
         <div className="mt-4 rounded-[10px] bg-navy-soft px-4 py-4">
           {data.pickup ? <p><span className="font-semibold">{pickupTime(data.pickup.at)}</span><span className="block break-words">{data.pickup.where}</span><span className="block text-sm text-gray">{data.pickup.mine ? "You" : who} set this. Not right? Change it or say so below.</span></p>
             : <p><span className="font-semibold">Agree a time and a public place.</span> Meet in the daytime, and don't share your home address.</p>}
+          {data.contact && <p className="mt-3 break-words">You can also reach {who} here: <span className="font-semibold">{data.contact}</span></p>}
           <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" className={`btn ${data.pickup ? "btn-line" : ""}`} onClick={() => setAsking("pickup")}>{data.pickup ? "Change pickup" : "Set a pickup"}</button>
-            <button type="button" className={`btn ${data.pickup ? "" : "btn-line"}`} disabled={act.busy} onClick={() => setAsking("collected")}>Mark as collected</button>
+            <button type="button" className={`btn ${data.pickup ? "" : "btn-line"}`} disabled={act.busy} onClick={() => setAsking("collected")}>{giver ? "Mark as gone" : "I have it"}</button>
             <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => setAsking("release")}>Plans fell through</button>
           </div>
         </div>
@@ -140,7 +191,6 @@ export function Conversation() {
       <Thanks data={data} reload={reload} />
       <div className="mt-3 space-y-3"><Problem error={send.error} /><Problem error={act.error} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">
-        {data.status === "pending" && giver && <Link className="btn text-white" to={`/item/${data.listing.id}`}>See everyone who asked</Link>}
         {data.status === "pending" && !giver && <button type="button" className="link py-2" disabled={act.busy} onClick={() => go("withdraw")}>Withdraw request</button>}
         <button type="button" className="link py-2" onClick={() => setAsking("report")}>Report chat</button>
         {!data.blocked && <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {who}</button>}
@@ -150,8 +200,8 @@ export function Conversation() {
         <PickupForm data={data} onSave={async (json) => { await api(`/requests/${id}/pickup`, { method: "PUT", json }); setAsking(null); await reload(); }} />
       </Dialog>
       <ReportDialog open={asking === "report"} onClose={() => setAsking(null)} kind="conversation" targetId={id} />
-      <Confirm open={asking === "collected"} onClose={() => setAsking(null)} title="Has it been handed over?" action="Yes, it's collected" onConfirm={async () => { await api(`/requests/${id}/collected`, { method: "POST" }); await reload(); refresh(); }}>
-        This closes the chat and can't be undone.
+      <Confirm open={asking === "collected"} onClose={() => setAsking(null)} title={giver ? `Does ${who} have it?` : "Do you have it?"} action={giver ? "Yes, it's gone" : "Yes, I have it"} onConfirm={async () => { await api(`/requests/${id}/collected`, { method: "POST" }); await reload(); refresh(); }}>
+        It comes off the board and this chat closes. This can't be undone.
       </Confirm>
       <Confirm open={asking === "release"} onClose={() => setAsking(null)} title="Cancel this pickup?" action="Cancel pickup" danger onConfirm={async () => { await api(`/requests/${id}/release`, { method: "POST", json: { no_show: noShow } }); await reload(); refresh(); }}>
         <p>The chat closes and the item goes back up for others.</p>

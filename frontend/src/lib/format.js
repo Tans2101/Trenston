@@ -17,6 +17,8 @@ export const distance = (x) => (x.km ? (x.km <= 1 ? "Within 1 km" : `${x.km} km 
 
 export const pickupTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+export const monthYear = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+
 /** The value a datetime-local field wants, in the person's own time zone. */
 export function localInput(date) {
   const d = new Date(date);
@@ -26,8 +28,11 @@ export function localInput(date) {
 /** Only ever go back to a page on this site after signing in. */
 export const safeNext = (path) => (/^\/(?![/\\])/.test(path || "") ? path : "/");
 
+/** What a giver sees when choosing, so things can be shared fairly. */
+export const history = (p) => [`Given ${p.given}`, `received ${p.received}`, p.missed && count(p.missed, "missed pickup"), p.since && `here since ${monthYear(p.since)}`].filter(Boolean).join(", ");
+
 export const REQUEST_LABEL = {
-  pending: "Waiting for the giver", accepted: "Picked", declined: "Went to someone else", withdrawn: "Withdrawn",
+  pending: "Asked", accepted: "Picked", declined: "Not this time", withdrawn: "Withdrawn",
   released: "Plans fell through", collected: "Collected", closed: "Closed",
 };
-export const ITEM_LABEL = { available: "Available", reserved: "Reserved", collected: "Collected", in_review: "Being checked", removed: "Removed" };
+export const ITEM_LABEL = { available: "Available", reserved: "Reserved", collected: "Gone", in_review: "Being checked", removed: "Removed" };

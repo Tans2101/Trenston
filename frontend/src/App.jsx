@@ -10,7 +10,6 @@ import Item from "@/pages/Item";
 import Messages, { Conversation } from "@/pages/Messages";
 import { Privacy, Rules, Terms } from "@/pages/Policies";
 import SignInPage from "@/pages/SignIn";
-import Updates from "@/pages/Updates";
 import Wanted from "@/pages/Wanted";
 import Welcome from "@/pages/Welcome";
 
@@ -39,7 +38,7 @@ export default function App() {
           </Route>
           <Route element={<Members />}>
             <Route path="account" element={<Account />} />
-            <Route path="updates" element={<Updates />} />
+            <Route path="updates" element={<Navigate to="/messages?show=updates" replace />} />
             <Route path="give" element={<Give />} />
             <Route path="item/:id/edit" element={<Give />} />
             <Route path="messages" element={<Messages />} />

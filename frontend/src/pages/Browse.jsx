@@ -51,18 +51,17 @@ export default function Browse() {
             {place ? `${place.name.split(",")[0]}, within ${radius} km` : "Set your location"}
           </button>
         </div>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <form className="flex flex-1 gap-2" role="search" onSubmit={(e) => { e.preventDefault(); change({ q: typed.trim() }); }}>
+          <form className="mt-6 flex max-w-2xl gap-2" role="search" onSubmit={(e) => { e.preventDefault(); change({ q: typed.trim() }); }}>
             <label className="sr-only" htmlFor="q">Search items</label>
             <input id="q" type="search" className="input" placeholder="A desk, a guitar, a good book" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={80} />
             <button className="btn" type="submit">Search</button>
           </form>
-          <label className="sr-only" htmlFor="cat">Category</label>
-          <select id="cat" className="input sm:w-56" value={category} onChange={(e) => change({ category: e.target.value })}>
-            <option value="">All categories</option>
-            {options?.categories.map((c) => <option key={c}>{c}</option>)}
-          </select>
-        </div>
+          <div role="group" aria-label="Categories" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+            {["", ...(options?.categories || [])].map((c) => (
+              <button key={c} type="button" aria-pressed={c === category} onClick={() => change({ category: c })}
+                className={`min-h-[44px] shrink-0 rounded-[10px] border px-4 text-[0.9375rem] font-medium ${c === category ? "border-navy bg-navy text-white" : "border-line hover:border-ink"}`}>{c || "Everything"}</button>
+            ))}
+          </div>
         {looking && status === "in" && me.ready && place && (
           <div className="mt-3">
             {alerted ? <p role="status" className="py-2 font-medium text-navy">Done. You'll hear from us when one turns up.</p>

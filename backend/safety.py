@@ -24,10 +24,14 @@ def needs_review(*texts: str) -> bool:
     return any(_REVIEW.search(t or "") for t in texts)
 
 
+def asks_for_money(text: str) -> bool:
+    return bool(_MONEY.search(text or ""))
+
+
 def listing_problem(*texts: str) -> str | None:
     joined = " ".join(t or "" for t in texts)
     if _MONEY.search(joined):
         return "Everything here is free. Take out any price or payment details."
     if _PHONE.search(joined) or _EMAIL.search(joined):
-        return "Leave out phone numbers and email addresses. You can chat here once you pick someone."
+        return "Leave out phone numbers and email addresses. There's a separate box for contact details."
     return None

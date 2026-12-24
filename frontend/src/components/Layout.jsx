@@ -29,8 +29,7 @@ export function Header() {
           <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : ""}`}>Wanted</NavLink>
           {inside ? (
             <>
-              <NavLink to="/messages" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Messages<Badge n={me.unread} /></NavLink>
-              <NavLink to="/updates" className={tab}>Updates<Badge n={me.updates} /></NavLink>
+              <NavLink to="/messages" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Inbox<Badge n={me.unread + me.updates} /></NavLink>
               <NavLink to="/account" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>You</NavLink>
             </>
           ) : <Link to="/login" className={tab({})}>Sign in</Link>}
@@ -49,7 +48,7 @@ function BottomNav() {
       <NavLink to="/" end className={bottom}>Browse</NavLink>
       <NavLink to="/wanted" className={bottom}>Wanted</NavLink>
       <NavLink to="/give" className={bottom}>Give</NavLink>
-      <NavLink to="/messages" className={bottom}>Messages<Badge n={me.unread} /></NavLink>
+      <NavLink to="/messages" className={bottom}>Inbox<Badge n={me.unread + me.updates} /></NavLink>
       <NavLink to="/account" className={bottom}>You</NavLink>
     </nav>
   );

@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ReportDialog from "@/components/ReportDialog";
-import { Confirm, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
+import { Confirm, Dialog, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
-import { ago, count, distance, ITEM_LABEL, REQUEST_LABEL } from "@/lib/format";
+import { ago, count, distance, history, ITEM_LABEL, monthYear, REQUEST_LABEL } from "@/lib/format";
 import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
-const given = (p) => (p.given ? `${count(p.given, "item")} given away` : "New here");
-/** What a giver sees when choosing, so things can be shared fairly. */
-const history = (p) => [`Given ${p.given}`, `received ${p.received}`, p.missed && count(p.missed, "missed pickup")].filter(Boolean).join(", ");
+const given = (p) => [p.given ? `${count(p.given, "item")} given away` : "new here", p.given && p.since && `here since ${monthYear(p.since)}`].filter(Boolean).join(", ");
 
 function Share({ title }) {
   const [done, setDone] = useState(false);
@@ -31,24 +29,26 @@ function Ask({ item, reload }) {
   const mine = item.my_request;
   const next = encodeURIComponent(`/item/${item.id}`);
   if (!(status === "in" && me.ready) && item.status === "available") {
-    return <div className="rounded-[10px] border border-line p-5"><p className="font-semibold">Could you use this?</p><p className="mt-1 text-gray">{status === "in" ? "Finish setting up your account" : "Sign in"} and tell {item.giver.name} what you'd do with it.</p><Link className="btn mt-4" to={status === "in" ? `/welcome?next=${next}` : `/sign-up?next=${next}`}>Ask for it</Link></div>;
+    return <div className="rounded-[10px] border border-line p-5"><p className="font-semibold">Could you use this?</p><p className="mt-1 text-gray">Tell {item.giver.name} what you'd do with it. {status === "in" ? "Finish setting up first." : "You'll need a free account."}</p><Link className="btn mt-4" to={status === "in" ? `/welcome?next=${next}` : `/sign-up?next=${next}`}>Message {item.giver.name}</Link></div>;
   }
+  if (item.status === "collected" && mine?.status !== "collected") return <div className="rounded-[10px] bg-mist p-5"><p className="font-semibold">This one has gone.</p><p className="mt-1 text-gray">It found a new home. There's always another.</p><Link className="btn mt-4" to="/">See what's still here</Link></div>;
   if (mine && mine.status !== "withdrawn") {
     return (
       <div className="rounded-[10px] border border-navy p-5">
-        <p className="font-semibold">{mine.status === "accepted" ? "You've been picked" : REQUEST_LABEL[mine.status]}</p>
-        <p className="mt-1 text-gray">{mine.status === "pending" ? "Your message is with the giver. You'll hear from us if they pick you." : mine.status === "accepted" ? "Agree a time to meet in the chat." : "Good things keep turning up. Have another look."}</p>
-        <Link to={`/messages/${mine.id}`} className="btn mt-4">{mine.status === "accepted" ? "Open chat" : "See your request"}</Link>
+        <p className="font-semibold">{mine.status === "accepted" ? "You've been picked" : mine.status === "pending" ? `You've messaged ${item.giver.name}` : REQUEST_LABEL[mine.status]}</p>
+        <p className="mt-1 text-gray">{mine.status === "pending" ? "Keep talking in the chat. They pick who gets it." : mine.status === "accepted" ? "Agree a time to meet in the chat." : mine.status === "collected" ? "It's yours. Enjoy it." : "Good things keep turning up. Have another look."}</p>
+        <Link to={`/messages/${mine.id}`} className="btn mt-4">Open chat</Link>
       </div>
     );
   }
   if (item.status !== "available") return <p className="rounded-[10px] border border-line p-5 text-gray">Someone got here first. If their plans fall through, it goes back up.</p>;
   return (
     <form className="rounded-[10px] border border-line p-5" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api(`/listings/${item.id}/requests`, { method: "POST", json: { message } }); await reload(); }); }}>
-      <label className="label" htmlFor="message">Tell {item.giver.name} why you'd like it</label>
-      <textarea id="message" className="input min-h-[96px]" value={message} onChange={(e) => setMessage(e.target.value)} required maxLength={1000} placeholder="What you'd use it for, and when you could pick it up" />
+      <label className="label" htmlFor="message">Message {item.giver.name}</label>
+      <textarea id="message" className="input min-h-[96px]" value={message} onChange={(e) => setMessage(e.target.value)} required maxLength={1000} placeholder="Hi! I'd use it for... I could pick it up on..." />
       <div className="mt-3"><Problem error={act.error} /></div>
-      <button className="btn mt-3" type="submit" disabled={act.busy}>{act.busy ? "Sending" : "Ask for it"}</button>
+      <button className="btn mt-3" type="submit" disabled={act.busy}>{act.busy ? "Sending" : "Send message"}</button>
+      <p className="mt-3 text-sm text-gray">{item.giver.name} picks who gets it. A reason and a day help.</p>
     </form>
   );
 }
@@ -77,7 +77,8 @@ function Requests({ item, reload }) {
             {item.status === "available" && (
               <div className="mt-3 flex flex-wrap gap-3">
                 <button type="button" className="btn" disabled={act.busy} onClick={() => go(r.id, "accept")}>Pick {r.person.name}</button>
-                <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => go(r.id, "decline")}>Decline</button>
+                <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => go(r.id, "decline")}>No thanks</button>
+                <Link className="link self-center py-2" to={`/messages/${r.id}`}>Reply</Link>
               </div>
             )}
           </li>
@@ -92,10 +93,48 @@ function Requests({ item, reload }) {
   );
 }
 
+/** The giver's own contact details, shown only to people the giver allowed. */
+function Contact({ item, canSee }) {
+  const [shown, setShown] = useState("");
+  const act = useAction();
+  if (!item.contact_for || item.status !== "available") return null;
+  if (item.contact_for === "picked") return <p className="mt-4 text-sm text-gray">{item.giver.name} shares contact details with whoever is picked.</p>;
+  if (!canSee) return <p className="mt-4 text-sm text-gray">{item.giver.name} also left contact details. Sign in to see them.</p>;
+  return (
+    <div className="mt-4">
+      {shown ? <p className="break-words"><span className="text-gray">Contact:</span> <span className="font-semibold">{shown}</span></p>
+        : <button type="button" className="link py-2 font-medium" disabled={act.busy} onClick={() => act.run(async () => setShown((await api(`/listings/${item.id}/contact`)).contact))}>Show contact details</button>}
+      <Problem error={act.error} />
+    </div>
+  );
+}
+
+function Gone({ item, onDone }) {
+  const asked = item.requests.filter((r) => ["pending", "accepted"].includes(r.status));
+  const [who, setWho] = useState(asked.find((r) => r.status === "accepted")?.id || (asked.length ? "" : "other"));
+  const act = useAction();
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api(`/listings/${item.id}/gone`, { method: "POST", json: { request_id: who === "other" ? null : who } }); await onDone(); }); }}>
+      {asked.length ? (
+        <fieldset><legend className="text-gray">Who has it now?</legend>
+          <div className="mt-2 divide-y divide-line border-y border-line">
+            {[...asked.map((r) => [r.id, r.person.name]), ["other", "Someone else"]].map(([v, name]) => (
+              <label key={v} className="flex min-h-[48px] items-center gap-3"><input type="radio" name="who" className="h-5 w-5 accent-navy" value={v} checked={who === v} onChange={() => setWho(v)} required />{name}</label>
+            ))}
+          </div>
+        </fieldset>
+      ) : <p className="text-gray">It comes off the board. This can't be undone.</p>}
+      {!!asked.length && <p className="mt-4 text-sm text-gray">It comes off the board and anyone else who asked is told. This can't be undone.</p>}
+      <div className="mt-4"><Problem error={act.error} /></div>
+      <button type="submit" className="btn mt-4" disabled={act.busy}>It's gone</button>
+    </form>
+  );
+}
+
 export default function Item() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { status, me } = useSession();
+  const { status, me, refresh } = useSession();
   const { query: at } = usePlace();
   const { data: item, error, reload } = useLoad(`/listings/${id}?${new URLSearchParams(at)}`, 30000);
   const [shown, setShown] = useState(0);
@@ -127,7 +166,7 @@ export default function Item() {
             <dt className="text-gray">Condition</dt><dd>{item.condition}</dd>
             <dt className="text-gray">Category</dt><dd>{item.category}</dd>
             <dt className="text-gray">Where</dt><dd>{item.area}{item.km && !item.mine ? `, ${distance(item).toLowerCase()}` : ""}</dd>
-            <dt className="text-gray">Giver</dt><dd>{item.mine ? "You" : `${item.giver.name}, ${given(item.giver).toLowerCase()}`}</dd>
+            <dt className="text-gray">Giver</dt><dd>{item.mine ? "You" : `${item.giver.name}, ${given(item.giver)}`}</dd>
             <dt className="text-gray">Posted</dt><dd>{ago(item.created_at)}</dd>
           </dl>
           <div className="mt-6">
@@ -137,6 +176,7 @@ export default function Item() {
                 <Requests item={item} reload={reload} />
                 <div className="mt-6 flex flex-wrap gap-3">
                   {expired && item.status === "available" && <button type="button" className="btn" disabled={renew.busy} onClick={() => renew.run(async () => { await api(`/listings/${id}/renew`, { method: "POST" }); await reload(); })}>Put it back up</button>}
+                  {["available", "reserved"].includes(item.status) && <button type="button" className="btn" onClick={() => setAsking("gone")}>Mark as gone</button>}
                   {["available", "in_review"].includes(item.status) && <Link className="btn btn-line" to={`/item/${id}/edit`}>Edit</Link>}
                   {item.status !== "collected" && <button type="button" className="btn btn-danger" onClick={() => setAsking("remove")}>Remove item</button>}
                   {item.status === "available" && <Share title={item.title} />}
@@ -146,6 +186,7 @@ export default function Item() {
             ) : (
               <>
                 <Ask item={item} reload={reload} />
+                <Contact item={item} canSee={status === "in" && me.ready} />
                 <div className="mt-5 flex flex-wrap gap-x-6 text-sm text-gray">
                   <Share title={item.title} />
                   {status === "in" && me.ready && <>
@@ -157,6 +198,7 @@ export default function Item() {
           </div>
         </div>
       </div>
+      <Dialog open={asking === "gone"} onClose={() => setAsking(null)} title="Has it gone?"><Gone item={item} onDone={async () => { setAsking(null); await reload(); refresh(); }} /></Dialog>
       <ReportDialog open={asking === "report"} onClose={() => setAsking(null)} kind="listing" targetId={id} />
       <Confirm open={asking === "remove"} onClose={() => setAsking(null)} title="Remove this item?" action="Remove item" danger
         onConfirm={async () => { await api(`/listings/${id}`, { method: "DELETE" }); navigate("/account"); }}>
