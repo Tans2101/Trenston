@@ -10,12 +10,16 @@ DEV_AUTH = IS_DEV and os.environ.get("DEV_AUTH") == "1"
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
 # Deliberately not DB_NAME: that variable still points at the old Trenston data on Render.
-MARKET_DB_NAME = os.environ.get("MARKET_DB_NAME", "giveaway")
+# Render sets IS_PULL_REQUEST on temporary test copies. Those get their own database and address,
+# so nothing done while testing can reach the real site.
+IS_BETA = os.environ.get("IS_PULL_REQUEST", "").lower() == "true"
+BETA_URL = "https://beta.trenston.com"
+MARKET_DB_NAME = "giveaway_beta" if IS_BETA else os.environ.get("MARKET_DB_NAME", "giveaway")
 
-APP_URL = os.environ.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
+APP_URL = BETA_URL if IS_BETA else os.environ.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
 ORIGINS = sorted({
     o.strip().rstrip("/")
-    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL + ",https://beta.trenston.com").split(",")
+    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
     if o.strip()
 } | ({"http://localhost:3000"} if IS_DEV else set()))
 
