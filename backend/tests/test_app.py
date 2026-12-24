@@ -77,6 +77,9 @@ def test_distance(town):
     assert [t for t, _ in near(10)] == ["Lamp in Makati", "Lamp here"] and near(10)[0][1] in (5, 6)
     assert len(town.client.get("/api/v1/listings").json()["items"]) == 3
     assert places.search("taguig")[0]["name"] == "Taguig, Philippines"
+    assert [p["name"].endswith("Philippines") for p in places.search("san")] == [True] * 8
+    assert places.search("BGC")[0]["name"] == "Taguig, Philippines"
+    assert all(places.search(c)[0]["name"].endswith("Philippines") for c in places.LOCAL)
     assert places.search("são paulo") == places.search("sao paulo") != []
     assert places.nearest(48.8566, 2.3522)["name"].endswith("France")
     assert places.tidy_place("Paris, France", 48.8566, 2.3522)["name"] == "Paris, France"

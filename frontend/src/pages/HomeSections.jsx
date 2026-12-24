@@ -6,7 +6,7 @@ export function Hero() {
     <section className="border-b border-line">
       <div className="mx-auto grid max-w-7xl items-center gap-x-14 gap-y-4 px-4 sm:px-6 lg:grid-cols-[1.15fr_1fr]">
         <div className="pb-10 pt-12 sm:pt-16 lg:py-24">
-          <p className="eyebrow">The free marketplace</p>
+          <p className="eyebrow">The Philippines' free marketplace</p>
           <h1 className="display mt-5 text-[2.9rem] leading-[1.04] sm:text-6xl lg:text-[4.5rem]">Good things, going for <span className="mark">nothing</span></h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-gray">The lamp someone replaced. The bike their kid outgrew. It's all near you, and nobody wants money for it.</p>
           <div className="mt-8 flex flex-wrap gap-3">

@@ -22,7 +22,7 @@ MARKET_DB_NAME = "giveaway_beta" if IS_BETA else _env.get("MARKET_DB_NAME", "giv
 APP_URL = BETA_URL if IS_BETA else _env.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
 ORIGINS = sorted({
     o.strip().rstrip("/")
-    for o in (_env.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
+    for o in (_env.get("CORS_ORIGINS", "") + "," + APP_URL + ("" if IS_BETA else ",https://www.trenston.com")).split(",")
     if o.strip()
 } | ({"http://localhost:3000"} if IS_DEV else set()))
 

@@ -7,6 +7,14 @@ import unicodedata
 from pathlib import Path
 
 
+HOME = "Philippines"
+# What people here actually type, and the city it is in.
+LOCAL = {"bgc": "taguig", "bonifacio global city": "taguig", "fort bonifacio": "taguig", "mckinley": "taguig", "qc": "quezon city",
+         "cubao": "quezon city", "katipunan": "quezon city", "diliman": "quezon city", "alabang": "muntinlupa", "ortigas": "pasig",
+         "kapitolyo": "pasig", "rockwell": "makati", "poblacion": "makati", "salcedo": "makati", "legazpi village": "makati",
+         "greenhills": "san juan", "malate": "manila", "ermita": "manila", "binondo": "manila", "cdo": "cagayan de oro", "gensan": "general santos"}
+
+
 def _plain(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
 
@@ -23,9 +31,11 @@ def search(q: str, most: int = 8) -> list[dict]:
     q = _plain(q.split(",")[0]).strip()
     if len(q) < 2:
         return []
+    q = LOCAL.get(q, q)
     starts = [c for c in _CITIES if c[4].startswith(q)]
-    inside = [c for c in _CITIES if f" {q}" in c[4]] if len(starts) < most else []
-    return [_out(c) for c in (starts + inside)[:most]]
+    inside = [c for c in _CITIES if f" {q}" in c[4] and not c[4].startswith(q)] if len(starts) < most else []
+    # Home first: someone typing "San" means San Fernando before San Diego. Stable, so still biggest first.
+    return [_out(c) for c in sorted(starts + inside, key=lambda c: c[1] != HOME)[:most]]
 
 
 def km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
