@@ -17,6 +17,8 @@ MONGO_URL = _env.get("MONGO_URL", "mongodb://localhost:27017")
 IS_BETA = _env.get("IS_PULL_REQUEST", "").lower() == "true"
 BETA_URL = "https://beta.trenston.com"
 # Deliberately not DB_NAME: that variable still points at the old Trenston data on Render.
+# The free host puts a server to sleep after 15 quiet minutes. Calling our own public address counts as a visit.
+STAY_AWAKE_URL = "" if IS_BETA else _env.get("RENDER_EXTERNAL_URL", "").rstrip("/")
 MARKET_DB_NAME = "giveaway_beta" if IS_BETA else _env.get("MARKET_DB_NAME", "giveaway")
 
 APP_URL = BETA_URL if IS_BETA else _env.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")

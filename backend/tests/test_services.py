@@ -177,3 +177,20 @@ def test_settings_survive_stray_spaces():
     out = subprocess.check_output([sys.executable, "-c",
         "import config as c; print(repr((c.CLERK_JWKS_URL, c.CLERK_ISSUER, c.CLERK_SECRET_KEY, c.MARKET_DB_NAME)))"], env=env, text=True)
     assert eval(out) == ("https://clerk.example.com/.well-known/jwks.json", "https://clerk.example.com", "sk_x", "giveaway_beta")
+
+
+def test_server_keeps_itself_awake(client, world, monkeypatch):
+    client.portal.call(server.stay_awake)                       # nothing to do without an address
+    calls = []
+
+    class Fake:
+        def __init__(self, **_): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *_): return False
+        async def get(self, url):
+            calls.append(url)
+            raise httpx.ConnectError("down")
+    monkeypatch.setattr(config, "STAY_AWAKE_URL", "https://x.onrender.com")
+    monkeypatch.setattr(server.httpx, "AsyncClient", Fake)
+    client.portal.call(server.stay_awake)                       # a failure is only noted
+    assert calls == ["https://x.onrender.com/api/health"]

@@ -1334,7 +1334,18 @@ async def nudge_forever() -> None:
             await run_nudges()
         except Exception:
             log.exception("nudges failed")
+        await stay_awake()
         await asyncio.sleep(600)
+
+
+async def stay_awake() -> None:
+    if not config.STAY_AWAKE_URL:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            await client.get(f"{config.STAY_AWAKE_URL}/api/health")
+    except httpx.HTTPError as exc:
+        log.warning("could not reach our own address: %s", type(exc).__name__)
 
 
 # ---------------------------------------------------------------- app
