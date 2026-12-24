@@ -43,6 +43,8 @@ CLERK_ISSUER = (_env.get("CLERK_JWT_ISSUER") or CLERK_JWKS_URL.split("/.well-kno
 
 RESEND_API_KEY = _env.get("RESEND_API_KEY", "")
 SENDER_EMAIL = _env.get("SENDER_EMAIL", "")
+# Off: the only emails are sign-in codes (sent by Clerk) and reports to admins. Everything else is in the inbox.
+ACTIVITY_EMAILS = _env.get("ACTIVITY_EMAILS") == "1"
 
 R2_BUCKET = _env.get("R2_BUCKET_NAME", "")
 R2_KEY_ID = _env.get("R2_ACCESS_KEY_ID", "")

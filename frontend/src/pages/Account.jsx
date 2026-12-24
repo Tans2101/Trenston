@@ -49,8 +49,10 @@ export default function Account() {
           <div className="flex gap-3"><input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /><button className="btn btn-line" type="submit" disabled={save.busy || name === me.name}>Save</button></div>
         </form>
         <div className="mt-6"><PlacePicker value={me.place} label="Your location" onChange={(place) => { setPlace(place); patch({ place }); }} /></div>
-        <label className="mt-6 flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-navy" checked={me.email_updates} onChange={(e) => patch({ email_updates: e.target.checked })} />
-          <span>Email me about requests, messages and pickups<span className="block text-sm text-gray">{me.email}</span></span></label>
+        {me.activity_emails ? (
+          <label className="mt-6 flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-navy" checked={me.email_updates} onChange={(e) => patch({ email_updates: e.target.checked })} />
+            <span>Email me about requests, messages and pickups<span className="block text-sm text-gray">{me.email}</span></span></label>
+        ) : <p className="mt-6"><span className="label">Your email</span>{me.email}</p>}
         <div className="mt-4"><Problem error={save.error} /></div>
         {!!alerts?.length && (
           <div className="mt-8"><h3 className="font-semibold">Your alerts</h3>

@@ -106,7 +106,7 @@ async def limit(user_id: str, action: str, most: int, hours: int = 24) -> None:
 async def _send_email(to: str, subject: str, line: str, path: str) -> None:
     link = config.APP_URL + path
     body = (f"<p>{html.escape(line)}</p><p><a href=\"{html.escape(link)}\">Open it on Trenston</a></p>"
-            "<p style=\"color:#555\">You can turn these emails off on your account page.</p>")
+            + ("<p style=\"color:#555\">You can turn these emails off on your account page.</p>" if config.ACTIVITY_EMAILS else ""))
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post("https://api.resend.com/emails", json={
@@ -118,13 +118,13 @@ async def _send_email(to: str, subject: str, line: str, path: str) -> None:
         log.warning("email failed: %s", type(exc).__name__)
 
 
-async def notify(user_id: str, line: str, path: str, email: bool = True) -> None:
-    """Always leaves an update inside the app. Email is a bonus, sent in the background."""
+async def notify(user_id: str, line: str, path: str, email: bool = True, important: bool = False) -> None:
+    """Always leaves an update in the inbox. Email is only for what is important, unless activity emails are on."""
     await db.updates.insert_one({"_id": new_id(), "user_id": user_id, "text": line, "path": path, "read": False, "created_at": now()})
-    if not (email and config.RESEND_API_KEY and config.SENDER_EMAIL):
+    if not ((important or (email and config.ACTIVITY_EMAILS)) and config.RESEND_API_KEY and config.SENDER_EMAIL):
         return
     user = await db.users.find_one({"_id": user_id})
-    if user and user.get("email") and user.get("email_updates", True):
+    if user and user.get("email") and (important or user.get("email_updates", True)):
         task = asyncio.create_task(_send_email(user["email"], line, line, path))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
@@ -345,7 +345,7 @@ async def me(user: dict = Depends(signed_in)):
     unread = await db.requests.find({"$or": [{"giver_id": uid}, {"requester_id": uid}]}, {"unread": 1}).to_list(500)
     return {
         "id": uid, "name": user.get("name") or "", "shown_as": short_name(user), "email": user.get("email"),
-        "email_updates": user.get("email_updates", True), "is_admin": is_admin(user),
+        "email_updates": user.get("email_updates", True), "activity_emails": config.ACTIVITY_EMAILS, "is_admin": is_admin(user),
         "ready": has_agreed(user), "returning": bool(user.get("agreed_at")), "place": user.get("place"),
         # News about a conversation already shows as an unread conversation.
         "updates": await db.updates.count_documents({"user_id": uid, "read": False, "path": {"$not": re.compile("^/messages/")}}),
@@ -1125,7 +1125,7 @@ async def report(body: ReportIn, user: dict = Depends(member)):
     for email in config.ADMIN_EMAILS:
         boss = await db.users.find_one({"email": email})
         if boss:
-            await notify(boss["_id"], f"{'Urgent report' if urgent else 'New report'}: {body.reason}", "/admin")
+            await notify(boss["_id"], f"{'Urgent report' if urgent else 'New report'}: {body.reason}", "/admin", important=True)
     return {"ok": True}
 
 

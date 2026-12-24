@@ -126,7 +126,21 @@ def test_unverified_email_cannot_join(client, world):
     assert client.post("/api/v1/welcome", headers=h, json={"allowed": True, "rules": True}).status_code == 403
 
 
-def test_email_contents(client, world):
+def test_only_important_things_are_emailed(client, world, monkeypatch):
+    async def go():
+        await server.db.users.insert_one({"_id": "u", "email": "a@b.com"})
+        await server.notify("u", "Ben asked about: Lamp", "/messages/1")
+        await server.notify("u", "Urgent report: Child safety", "/admin", important=True)
+        while server._tasks:
+            await next(iter(server._tasks))
+        return await server.db.updates.count_documents({"user_id": "u"})
+    assert client.portal.call(go) == 2                          # both are in the inbox
+    assert [b["subject"] for m, u, h, b in world["sent"] if u.endswith("/emails")] == ["Urgent report: Child safety"]
+
+
+def test_email_contents(client, world, monkeypatch):
+    monkeypatch.setattr(config, "ACTIVITY_EMAILS", True)
+
     async def go():
         await server.db.users.insert_one({"_id": "u", "email": "a@b.com", "email_updates": True})
         await server.notify("u", "Ben asked for: <b>Lamp</b>", "/item/1")

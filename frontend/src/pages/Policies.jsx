@@ -89,7 +89,7 @@ export const Privacy = () => (
     <Part title="Why we use it" items={[
       "To run your account and connect people giving things with people who want them. This is needed to provide the service you signed up for.",
       "To show your location or contact details to others. We do this because you chose to add them.",
-      "To send emails about your requests, messages and pickups. You can turn these off.",
+      "To send important emails, such as sign-in codes and changes to these terms. We don't email you about messages or requests, or send marketing.",
       "To keep the site safe, look into reports and stop misuse. This is in our interest and in every member's.",
       "To meet legal duties, such as answering a lawful request from the authorities.",
     ]}>
@@ -124,7 +124,7 @@ export const Privacy = () => (
       "Claim damages if it was misused",
       "Complain to the National Privacy Commission at privacy.gov.ph",
     ]}>
-      <p>You can download your information, change your name and place, turn off emails or delete your account yourself, on your account page. For anything else, write to <Mail />.</p>
+      <p>You can download your information, change your name and place, or delete your account yourself, on your account page. For anything else, write to <Mail />.</p>
     </Part>
     <Part title="Cookies and storage">
       <p>We use cookies to keep you signed in, and your browser's storage to remember the area you're looking in. We don't use advertising or tracking cookies.</p>

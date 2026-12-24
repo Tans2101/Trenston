@@ -66,7 +66,7 @@ export default function Browse() {
           </div>
         {looking && status === "in" && me.ready && place && (
           <div className="mt-3">
-            {alerted ? <p role="status" className="py-2 font-medium text-navy">Done. You'll hear from us when one turns up.</p>
+            {alerted ? <p role="status" className="py-2 font-medium text-navy">Done. It'll be in your inbox when one turns up.</p>
               : <button type="button" className="link py-2 font-medium" disabled={alert.busy} onClick={addAlert}>Tell me when one turns up</button>}
             <Problem error={alert.error} />
           </div>

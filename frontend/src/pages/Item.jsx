@@ -67,7 +67,7 @@ function Requests({ item, reload }) {
     <section>
       <h2 className="text-xl">{waiting.length ? `${count(waiting.length, "person", "people")} asked for this` : "Who asked for this"}</h2>
       <div className="mt-3"><Problem error={act.error} /></div>
-      {!item.requests.length && <p className="mt-2 text-gray">Nobody yet. You'll hear from us when someone does.</p>}
+      {!item.requests.length && <p className="mt-2 text-gray">Nobody yet. They'll show up here and in your inbox.</p>}
       <ul className="mt-3 divide-y divide-line border-y border-line empty:hidden">
         {waiting.map((r) => (
           <li key={r.id} className="py-4">

@@ -56,7 +56,7 @@ export default function Wanted() {
       <div className="mt-7">
         <Problem error={error || act.error} retry={error && reload} />
         {!data && !error && <Loading />}
-        {data && !items.length && <Empty title="Nobody's asked for anything yet"><p>Say what you need. People nearby will see it, and you'll hear when someone has one.</p></Empty>}
+        {data && !items.length && <Empty title="Nobody's asked for anything yet"><p>Say what you need. People nearby will see it, and replies land in your inbox.</p></Empty>}
         <ul className="divide-y divide-line border-y border-line empty:hidden">
           {items.map((w) => (
             <li key={w.id} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-start sm:justify-between">
@@ -74,7 +74,7 @@ export default function Wanted() {
         {more && <button type="button" className="btn btn-line mt-8" disabled={act.busy} onClick={() => act.run(async () => { const p = await api(`/wanted?${query}&before=${encodeURIComponent(items[items.length - 1].created_at)}`); setExtra((x) => ({ items: [...x.items, ...p.items], more: p.more })); })}>Show more</button>}
       </div>
       <Dialog open={open} onClose={() => setParams({})} title="What are you after?">
-        <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "It's up. You'll hear from us when someone has one."); await reload(); }} />
+        <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "It's up. Check your inbox for replies."); await reload(); }} />
       </Dialog>
       <ReportDialog open={!!reporting} onClose={() => setReporting(null)} kind="wanted" targetId={reporting} />
     </Page>

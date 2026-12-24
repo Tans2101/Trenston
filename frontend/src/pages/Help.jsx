@@ -26,10 +26,11 @@ const QA = [
   ["Can I message people?", "Yes, straight from any item. The chat stays open until the item has gone. If you send three messages, wait for a reply before sending more."],
   ["Can I leave my number or Messenger?", "Yes, there's a box for it when you list something. You choose whether only the person you pick can see it, or any signed-in member. It's never shown to people who aren't signed in."],
   ["What do I do when it's gone?", "Open the item and choose \"Mark as gone\". It comes off the board and everyone else who asked is told, so nobody keeps asking."],
-  ["Why is my item being checked?", "Some words are held until a person looks at them, because they may be something that isn't allowed. You'll get an update when it's done."],
+  ["Why is my item being checked?", "Some words are held until a person looks at them, because they may be something that isn't allowed. There'll be an update in your inbox when it's done."],
   ["What if they don't turn up?", "After the agreed time, open the chat and choose \"Plans fell through\". You can say they didn't come. The item goes back up for others."],
   ["Can I use it if I'm under 18?", "Not with your own account. A parent or another adult can list and collect things for you."],
-  ["How long does an item stay up?", "30 days. We tell you before it comes down, and you can renew it."],
+  ["How do I know if someone messaged me?", "Your inbox shows a number when there's something new. We don't send emails about messages, so have a look now and then."],
+  ["How long does an item stay up?", "30 days. Your inbox tells you before it comes down, and you can renew it."],
 ];
 
 export default function Help() {
