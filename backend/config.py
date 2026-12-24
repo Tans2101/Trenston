@@ -3,47 +3,50 @@ from __future__ import annotations
 
 import os
 
-ENVIRONMENT = os.environ.get("ENVIRONMENT", "production").strip().lower()
+# Values pasted into a dashboard often carry a stray space or line break, which breaks addresses and keys.
+_env = {k: v.strip() for k, v in os.environ.items()}
+
+ENVIRONMENT = _env.get("ENVIRONMENT", "production").strip().lower()
 IS_DEV = ENVIRONMENT == "development"
 # Fake sign-in for local work and tests. Needs both switches, so it can never be on in production.
-DEV_AUTH = IS_DEV and os.environ.get("DEV_AUTH") == "1"
+DEV_AUTH = IS_DEV and _env.get("DEV_AUTH") == "1"
 
-MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
-# Deliberately not DB_NAME: that variable still points at the old Trenston data on Render.
+MONGO_URL = _env.get("MONGO_URL", "mongodb://localhost:27017")
 # Render sets IS_PULL_REQUEST on temporary test copies. Those get their own database and address,
 # so nothing done while testing can reach the real site.
-IS_BETA = os.environ.get("IS_PULL_REQUEST", "").lower() == "true"
+IS_BETA = _env.get("IS_PULL_REQUEST", "").lower() == "true"
 BETA_URL = "https://beta.trenston.com"
-MARKET_DB_NAME = "giveaway_beta" if IS_BETA else os.environ.get("MARKET_DB_NAME", "giveaway")
+# Deliberately not DB_NAME: that variable still points at the old Trenston data on Render.
+MARKET_DB_NAME = "giveaway_beta" if IS_BETA else _env.get("MARKET_DB_NAME", "giveaway")
 
-APP_URL = BETA_URL if IS_BETA else os.environ.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
+APP_URL = BETA_URL if IS_BETA else _env.get("APP_URL", "https://www.trenston.com").strip().rstrip("/")
 ORIGINS = sorted({
     o.strip().rstrip("/")
-    for o in (os.environ.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
+    for o in (_env.get("CORS_ORIGINS", "") + "," + APP_URL).split(",")
     if o.strip()
 } | ({"http://localhost:3000"} if IS_DEV else set()))
 
 # Turn on when there is a phone app, whose sign-in tokens carry no website address.
-NATIVE_APPS = os.environ.get("NATIVE_APPS") == "1"
+NATIVE_APPS = _env.get("NATIVE_APPS") == "1"
 
 ADMIN_EMAILS = {
     e.strip().lower()
-    for e in (os.environ.get("ADMIN_EMAILS") or os.environ.get("ANALYTICS_ADMIN_EMAIL") or "").split(",")
+    for e in (_env.get("ADMIN_EMAILS") or _env.get("ANALYTICS_ADMIN_EMAIL") or "").split(",")
     if e.strip()
 }
 
-CLERK_SECRET_KEY = os.environ.get("CLERK_SECRET_KEY", "")
-CLERK_JWKS_URL = os.environ.get("CLERK_JWKS_URL", "https://clerk.trenston.com/.well-known/jwks.json")
-CLERK_ISSUER = (os.environ.get("CLERK_JWT_ISSUER") or CLERK_JWKS_URL.split("/.well-known")[0]).rstrip("/")
+CLERK_SECRET_KEY = _env.get("CLERK_SECRET_KEY", "")
+CLERK_JWKS_URL = _env.get("CLERK_JWKS_URL") or "https://clerk.trenston.com/.well-known/jwks.json"
+CLERK_ISSUER = (_env.get("CLERK_JWT_ISSUER") or CLERK_JWKS_URL.split("/.well-known")[0]).rstrip("/")
 
-RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
-SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "")
+RESEND_API_KEY = _env.get("RESEND_API_KEY", "")
+SENDER_EMAIL = _env.get("SENDER_EMAIL", "")
 
-R2_BUCKET = os.environ.get("R2_BUCKET_NAME", "")
-R2_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
-R2_SECRET = os.environ.get("R2_SECRET_ACCESS_KEY", "")
-R2_ENDPOINT = (os.environ.get("R2_ENDPOINT") or (
-    f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com" if os.environ.get("R2_ACCOUNT_ID") else ""
+R2_BUCKET = _env.get("R2_BUCKET_NAME", "")
+R2_KEY_ID = _env.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET = _env.get("R2_SECRET_ACCESS_KEY", "")
+R2_ENDPOINT = (_env.get("R2_ENDPOINT") or (
+    f"https://{_env['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com" if _env.get("R2_ACCOUNT_ID") else ""
 )).rstrip("/")
 
 CATEGORIES = [

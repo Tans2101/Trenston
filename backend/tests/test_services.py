@@ -1,5 +1,6 @@
 """The same paths the live site uses, against stand-ins that speak the real protocols:
 signed sign-in tokens, an S3 server for photos, and the exact requests sent to email and AI."""
+import os
 import json
 import time
 
@@ -167,3 +168,12 @@ def test_self_check_blocks_a_broken_launch(client, world, bucket, monkeypatch):
     assert result["email"] == "trenston.com is not verified in Resend" and services.ready        # email is a bonus, not a blocker
     world["domain"] = "verified"
     assert set(run().values()) == {"ok"}
+
+
+def test_settings_survive_stray_spaces():
+    import subprocess, sys
+    env = {**os.environ, "CLERK_JWKS_URL": " https://clerk.example.com/.well-known/jwks.json\n", "CLERK_SECRET_KEY": "sk_x\n",
+           "IS_PULL_REQUEST": "true", "DB_NAME": "old", "PYTHONPATH": "."}
+    out = subprocess.check_output([sys.executable, "-c",
+        "import config as c; print(repr((c.CLERK_JWKS_URL, c.CLERK_ISSUER, c.CLERK_SECRET_KEY, c.MARKET_DB_NAME)))"], env=env, text=True)
+    assert eval(out) == ("https://clerk.example.com/.well-known/jwks.json", "https://clerk.example.com", "sk_x", "giveaway_beta")

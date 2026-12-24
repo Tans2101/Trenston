@@ -31,6 +31,7 @@ import services
 
 log = logging.getLogger("giveaway")
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)      # it logs full links, and photo links are private
 
 db = AsyncIOMotorClient(config.MONGO_URL, tz_aware=True)[config.MARKET_DB_NAME]
 # Versioned, because phones keep old copies of an app for years after the server has moved on.
