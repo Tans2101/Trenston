@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { describe } from "@/components/Layout";
 import ReportDialog from "@/components/ReportDialog";
 import { Confirm, Dialog, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -140,8 +141,8 @@ export default function Item() {
   const [shown, setShown] = useState(0);
   const [asking, setAsking] = useState(null);
   const renew = useAction();
-  const title = item?.title;
-  useEffect(() => { document.title = title ? `Free: ${title} | Trenston` : "Trenston"; }, [title]);
+  const [title, about, up] = [item?.title, item && `Free in ${item.area}. ${item.description || item.condition}`.slice(0, 160), item?.status === "available"];
+  useEffect(() => { describe({ title: title ? `Free: ${title} | Trenston` : "Trenston", about, path: `/item/${id}`, hide: !up }); }, [title, about, up, id]);
   if (!item) return <Page>{error ? <><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">Look around</Link></> : <Loading />}</Page>;
   if (error?.status === 404) return <Page><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">Look around</Link></Page>;
   const expired = new Date(item.expires_at) < new Date();

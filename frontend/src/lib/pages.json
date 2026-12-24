@@ -1,0 +1,16 @@
+{
+  "/": { "title": "Trenston: the Philippines' free marketplace", "about": "Everything on Trenston is free. People in the Philippines list things they've stopped using. Message them, pick it up and pay nothing." },
+  "/about": { "title": "About Trenston and its founder, Tansher Dhawan", "about": "Trenston is a free marketplace for the Philippines, started by Tansher Dhawan in BGC, Taguig. Here's what it is and why it changed." },
+  "/wanted": { "title": "Wanted: ask for something free | Trenston", "about": "Need something? Ask before you buy. Someone near you in the Philippines may have one they'd give away for free." },
+  "/help": { "title": "How it works | Trenston", "about": "How to find, ask for and give away free things on Trenston, the Philippines' free marketplace." },
+  "/safety": { "title": "Safety and rules | Trenston", "about": "How to meet up safely, what can't be listed, and how reporting and blocking work on Trenston." },
+  "/terms": { "title": "Terms of service | Trenston", "about": "The agreement between you and Trenston, the Philippines' free marketplace." },
+  "/privacy": { "title": "Privacy notice | Trenston", "about": "What Trenston collects, why, who sees it, and how to download or delete it." },
+  "/give": { "title": "Give something away | Trenston", "private": true },
+  "/login": { "title": "Sign in | Trenston", "private": true },
+  "/sign-up": { "title": "Make an account | Trenston", "private": true },
+  "/welcome": { "title": "Before you start | Trenston", "private": true },
+  "/account": { "title": "Your account | Trenston", "private": true },
+  "/messages": { "title": "Inbox | Trenston", "private": true },
+  "/admin": { "title": "Admin | Trenston", "private": true }
+}

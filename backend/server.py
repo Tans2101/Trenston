@@ -494,6 +494,14 @@ async def browse(q: str = Query("", max_length=80), category: str = "", before: 
     return {"items": [listing_out(r, who, spot) for r in rows], "more": more}
 
 
+@api.get("/items.xml")
+async def item_sitemap():
+    """Items that are up now, for search engines."""
+    rows = await db.listings.find({"status": "available", "expires_at": {"$gt": now()}}, {"updated_at": 1}).sort("created_at", -1).to_list(5000)
+    urls = "".join(f"<url><loc>https://www.trenston.com/item/{r['_id']}</loc><lastmod>{r['updated_at']:%Y-%m-%d}</lastmod></url>" for r in rows)
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>', media_type="application/xml")
+
+
 @api.get("/totals")
 async def totals():
     """Real numbers only. The site leaves this out until there is something to show."""

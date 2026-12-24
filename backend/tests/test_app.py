@@ -448,3 +448,11 @@ def test_urgent_reports_hide_at_once_and_keep_the_evidence(town):
     set_row(town, "reports", first["id"], closed_at=server.now() - timedelta(days=400))
     town.client.portal.call(server.run_nudges)
     assert town.client.get(first["post"]["photos"][0]).status_code == 404
+
+
+def test_item_sitemap_lists_only_what_is_up(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    up, gone = ana.give(), ana.give("Chair")
+    ana.post(f"/listings/{gone['id']}/gone", {}, 200)
+    xml = town.client.get("/api/v1/items.xml").text
+    assert up["id"] in xml and gone["id"] not in xml and ana.id not in xml

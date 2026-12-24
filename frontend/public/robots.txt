@@ -1,6 +1,8 @@
 User-agent: *
 Disallow: /messages
 Disallow: /account
-Disallow: /updates
 Disallow: /admin
 Disallow: /welcome
+
+Sitemap: https://www.trenston.com/sitemap.xml
+Sitemap: https://www.trenston.com/items.xml

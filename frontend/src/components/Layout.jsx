@@ -3,10 +3,23 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigationType } from 
 import mark from "@/assets/trenston-mark-mono.svg";
 import markWhite from "@/assets/trenston-mark-mono-white.svg";
 import { Loading, Page, Problem } from "@/components/ui";
+import pages from "@/lib/pages.json";
 import { useSession } from "@/lib/session";
 
-const TITLES = { "/": "", "/wanted": "Wanted", "/give": "Give something away", "/help": "How it works", "/safety": "Safety and rules", "/privacy": "Privacy notice",
-  "/terms": "Terms of service", "/login": "Sign in", "/sign-up": "Make an account", "/welcome": "Before you start", "/account": "Your account", "/messages": "Inbox", "/admin": "Admin" };
+const SITE = "https://www.trenston.com";
+const head = (tag, key, name, attr, value) => {
+  let el = document.head.querySelector(`${tag}[${key}="${name}"]`);
+  if (!value) { el?.remove(); return; }
+  if (!el) { el = document.createElement(tag); el.setAttribute(key, name); document.head.append(el); }
+  el.setAttribute(attr, value);
+};
+/** Tell the browser tab and search engines which page this is. */
+export function describe({ title, about, path, hide }) {
+  document.title = title;
+  if (about) head("meta", "name", "description", "content", about);
+  head("link", "rel", "canonical", "href", hide ? null : SITE + path);
+  head("meta", "name", "robots", "content", hide ? "noindex" : null);
+}
 const spots = new Map();
 
 /** New pages start at the top. Going back returns to where you were. Each page gets its own tab title. */
@@ -15,8 +28,9 @@ export function ScrollTop() {
   const how = useNavigationType();
   useEffect(() => { window.history.scrollRestoration = "manual"; }, []);
   useEffect(() => {
-    const name = TITLES[pathname] ?? (pathname.startsWith("/messages/") ? "Chat" : null);
-    if (name !== null) document.title = name ? `${name} | Trenston` : "Trenston: the Philippines' free marketplace";
+    const page = pages[pathname];
+    if (page) describe({ ...page, path: pathname, hide: page.private });
+    else if (!/^\/item\/[^/]+$/.test(pathname)) describe({ title: pathname.startsWith("/messages/") ? "Chat | Trenston" : "Trenston", hide: true });
     const spot = hash && document.getElementById(hash.slice(1));
     const y = how === "POP" ? spots.get(key) : undefined;
     if (y !== undefined) window.scrollTo(0, y); else if (spot) spot.scrollIntoView(); else window.scrollTo(0, 0);
@@ -72,7 +86,7 @@ function BottomNav() {
 
 const LINKS = {
   Marketplace: [["/", "Browse"], ["/wanted", "Wanted"], ["/give", "Give something away"]],
-  Help: [["/help", "How it works"], ["/safety", "Safety and rules"], ["/privacy", "Privacy"], ["/terms", "Terms"]],
+  Trenston: [["/about", "About"], ["/help", "How it works"], ["/safety", "Safety and rules"], ["/privacy", "Privacy"], ["/terms", "Terms"]],
 };
 const SOCIAL = [["https://www.instagram.com/usetrenston/", "Instagram"], ["https://www.linkedin.com/company/trenston/", "LinkedIn"]];
 const foot = "inline-block py-1.5 text-sm text-[#B5B5B5] underline-offset-4 hover:text-white hover:underline";

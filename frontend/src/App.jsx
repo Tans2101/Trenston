@@ -1,6 +1,7 @@
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import Layout, { Members, ScrollTop } from "@/components/Layout";
 import { Page } from "@/components/ui";
+import About from "@/pages/About";
 import Account from "@/pages/Account";
 import Admin from "@/pages/Admin";
 import Browse from "@/pages/Browse";
@@ -26,6 +27,7 @@ export default function App() {
           <Route index element={<Browse />} />
           <Route path="item/:id" element={<Item />} />
           <Route path="wanted" element={<Wanted />} />
+          <Route path="about" element={<About />} />
           <Route path="help" element={<Help />} />
           <Route path="login/*" element={<SignInPage mode="in" />} />
           <Route path="sign-up/*" element={<SignInPage mode="up" />} />

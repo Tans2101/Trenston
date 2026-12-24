@@ -22,6 +22,17 @@
       "has": [
         {
           "type": "host",
+          "value": "helm-company-cockpit.vercel.app"
+        }
+      ],
+      "destination": "https://www.trenston.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
           "value": "(www\\.)?helmcontrol\\.online"
         }
       ],
@@ -29,13 +40,23 @@
       "permanent": true
     },
     {
-      "source": "/:old(app|features|integrations|pricing|custom|security|about|compare|guides|changelog|status|refunds|blog|payment|unsubscribe)/:rest*",
-      "destination": "/",
+      "source": "/sign-in/:rest*",
+      "destination": "/login",
       "permanent": false
     },
     {
-      "source": "/sign-in/:rest*",
-      "destination": "/login",
+      "source": "/security",
+      "destination": "/safety",
+      "permanent": true
+    },
+    {
+      "source": "/:old(features|integrations|pricing|custom|compare|guides|changelog|status|refunds|blog)/:rest*",
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/:old(app|payment|unsubscribe)/:rest*",
+      "destination": "/",
       "permanent": false
     }
   ],
@@ -45,8 +66,36 @@
       "destination": "https://helm-company-cockpit.onrender.com/api/:path*"
     },
     {
-      "source": "/((?!assets/|fonts/).*)",
-      "destination": "/index.html"
+      "source": "/items.xml",
+      "destination": "https://helm-company-cockpit.onrender.com/api/v1/items.xml"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
+      "source": "/wanted",
+      "destination": "/wanted.html"
+    },
+    {
+      "source": "/help",
+      "destination": "/help.html"
+    },
+    {
+      "source": "/safety",
+      "destination": "/safety.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/((?!assets/|fonts/).+)",
+      "destination": "/app.html"
     }
   ],
   "headers": [
