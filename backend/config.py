@@ -65,6 +65,7 @@ MAX_PHOTOS = 4
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 REPORTS_TO_HIDE = 3
 MAX_OPEN_ASKS = 10       # so nobody asks for everything on the board
+LAPSED_DAYS = 7          # after an item expires, how long before people still waiting are let go
 MAX_UNANSWERED = 3       # messages someone can send before the giver replies
 GONE_DAYS = 14           # how long a shared link still shows an item after it has gone
 MAX_ALERTS = 10

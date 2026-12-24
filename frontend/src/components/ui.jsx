@@ -33,11 +33,14 @@ export function Tag({ children, strong }) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // A ref, because two taps can land before the screen has redrawn.
+  const going = useRef(false);
   const run = async (fn) => {
-    if (busy) return undefined;
+    if (going.current) return undefined;
+    going.current = true;
     setBusy(true);
     setError(null);
-    try { return await fn(); } catch (e) { setError(e); return undefined; } finally { setBusy(false); }
+    try { return await fn(); } catch (e) { setError(e); return undefined; } finally { going.current = false; setBusy(false); }
   };
   return { busy, error, run, clear: () => setError(null) };
 }

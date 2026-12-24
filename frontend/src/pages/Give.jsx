@@ -18,11 +18,11 @@ export default function Give() {
   const { place: looking } = usePlace();
   const navigate = useNavigate();
   const { data: options, error: optionsError, reload } = useLoad("/options");
-  const { data: item, error: itemError } = useLoad(id ? `/listings/${id}` : null);
+  const { data: item, error: itemError } = useLoad(id ? `/listings/${id}` : null, 0, false);
   const { data: wanted } = useLoad(!id && wantedId ? `/wanted/${wantedId}` : null);
   const [form, setForm] = useState(BLANK);
   const [pics, setPics] = useState([]);
-  const [place, setPlace] = useState(looking || me.place);
+  const [place, setPlace] = useState(me.place || looking);
   const [help, setHelp] = useState("");
   const pick = useRef(null);
   const add = useAction();
@@ -50,10 +50,13 @@ export default function Give() {
     e.target.value = "";
     add.run(async () => {
       const room = options.max_photos - pics.length;
-      const ready = await Promise.all(files.slice(0, room).map(async (f) => { const blob = await shrink(f); return { blob, url: URL.createObjectURL(blob) }; }));
+      const tried = await Promise.allSettled(files.slice(0, room).map(async (f) => { const blob = await shrink(f); return { blob, url: URL.createObjectURL(blob) }; }));
+      const ready = tried.filter((t) => t.status === "fulfilled").map((t) => t.value);
       const first = !pics.length;
       setPics((p) => [...p, ...ready]);
       if (first && ready.length && options.photo_help) draft(ready[0].blob);
+      const failed = tried.find((t) => t.status === "rejected");
+      if (failed) throw ready.length ? new Error("One of those files isn't a photo we can read, so we left it out. Use a JPG or PNG.") : failed.reason;
       if (files.length > room) throw new Error(`You can add up to ${options.max_photos} photos.`);
     });
   };

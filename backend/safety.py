@@ -14,10 +14,17 @@ _REVIEW = re.compile(
 
 # Only a price attached to a number or an explicit sale, so "price tag still on" passes.
 _MONEY = re.compile(
-    r"(?:[₱$€£]\s?\d)|\b(?:php|peso|pesos|usd)\s?\d|\b\d[\d,.]*\s?(?:php|pesos?|usd)\b|\bfor sale\b|\bgcash\b|\bpaymaya\b", re.I)
+    r"(?:[₱$€£]\s?\d)|\b(?:php|peso|pesos|usd)\s?\d{2}|\b\d[\d,.]*\s?(?:php|pesos?|usd)\b|\bfor sale\b|\bgcash\b|\bpaymaya\b", re.I)
 
 _PHONE = re.compile(r"(?<!\d)(?:\+?63|0)[\s().-]*9(?:[\s().-]*\d){9}(?!\d)")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]{2,}")
+
+
+_STAFF = re.compile(r"trenston|\b(?:admin|administrator|moderator|support|staff)\b", re.I)
+
+
+def looks_like_staff(name: str) -> bool:
+    return bool(_STAFF.search(name or ""))
 
 
 def needs_review(*texts: str) -> bool:

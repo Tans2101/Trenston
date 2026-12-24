@@ -10,18 +10,19 @@ const KEY = "place.v1";
 function read() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY));
+    if (p === "everywhere") return p;
     return p && typeof p.lat === "number" && typeof p.lng === "number" ? p : null;
   } catch { return null; }
 }
 
 export function PlaceProvider({ children }) {
   const { status, me } = useSession();
-  const [place, set] = useState(read);
+  const [place, set] = useState(() => { const p = read(); return p === "everywhere" ? null : p; });
   const [radius, setR] = useState(() => { try { return Number(localStorage.getItem("radius.v1")) || 10; } catch { return 10; } });
 
   const setPlace = useCallback((p) => {
     set(p);
-    try { if (p) localStorage.setItem(KEY, JSON.stringify(p)); else localStorage.removeItem(KEY); } catch { /* private window */ }
+    try { localStorage.setItem(KEY, JSON.stringify(p || "everywhere")); } catch { /* private window */ }
   }, []);
   const setRadius = useCallback((r) => { setR(r); try { localStorage.setItem("radius.v1", r); } catch { /* private window */ } }, []);
 

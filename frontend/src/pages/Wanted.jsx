@@ -14,7 +14,7 @@ function Form({ start, onDone }) {
   const { place: looking } = usePlace();
   const { data: options } = useLoad("/options");
   const [f, setF] = useState({ title: start, note: "", category: "" });
-  const [place, setPlace] = useState(looking || me.place);
+  const [place, setPlace] = useState(me.place || looking);
   const act = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (

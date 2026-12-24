@@ -2,6 +2,7 @@ import { ClerkProvider, useAuth, useClerk } from "@clerk/clerk-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, setTokenSource } from "@/lib/api";
+import { forget } from "@/lib/useLoad";
 
 const KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || "";
 /** Local testing only: the server ignores these tokens unless it runs in development mode too. */
@@ -29,6 +30,7 @@ function Provide({ ready, signedIn, getToken, signOut, children }) {
 
   useEffect(() => {
     if (!ready) return undefined;
+    forget();      // what one person saw is never shown to the next
     if (!signedIn) { setMe(null); setError(null); return undefined; }
     refresh();
     const timer = setInterval(() => { if (!document.hidden) refresh(); }, 30000);

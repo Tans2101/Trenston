@@ -7,8 +7,10 @@ import { api } from "@/lib/api";
 import { count } from "@/lib/format";
 import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
-import { useLoad } from "@/lib/useLoad";
+import { remember, remembered, useLoad } from "@/lib/useLoad";
 import { Hero, Story } from "@/pages/HomeSections";
+
+const NONE = { items: [], more: null };
 
 export default function Browse() {
   const [params, setParams] = useSearchParams();
@@ -18,7 +20,7 @@ export default function Browse() {
   const category = params.get("category") || "";
   const looking = q || category;
   const [typed, setTyped] = useState(q);
-  const [extra, setExtra] = useState({ items: [], more: null });
+  const [extra, setExtra] = useState(NONE);
   const [moving, setMoving] = useState(false);
   const [alerted, setAlerted] = useState(false);
   const { data: options } = useLoad("/options");
@@ -28,15 +30,15 @@ export default function Browse() {
   const act = useAction();
   const alert = useAction();
 
-  useEffect(() => { setExtra({ items: [], more: null }); setAlerted(false); alert.clear(); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setExtra(remembered(`more?${query}`) || NONE); setAlerted(false); alert.clear(); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setTyped(q); }, [q]);
 
   const change = (next) => setParams(Object.fromEntries(Object.entries({ q, category, ...next }).filter(([, v]) => v)));
-  const items = [...(data?.items || []), ...extra.items];
+  const items = [...new Map([...(data?.items || []), ...extra.items].map((i) => [i.id, i])).values()];
   const more = extra.more ?? data?.more;
   const loadMore = () => act.run(async () => {
     const page = await api(`/listings?${query}&before=${encodeURIComponent(items[items.length - 1].created_at)}`);
-    setExtra((x) => ({ items: [...x.items, ...page.items], more: page.more }));
+    setExtra((x) => { const next = { items: [...x.items, ...page.items], more: page.more }; remember(`more?${query}`, next); return next; });
   });
   const addAlert = () => alert.run(async () => { await api("/alerts", { method: "POST", json: { words: q, category, radius, place } }); setAlerted(true); });
 

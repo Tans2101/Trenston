@@ -86,6 +86,7 @@ export default function Admin() {
             </dl>
             <div className="mt-8 grid gap-10 sm:grid-cols-2">
               <div><h3 className="font-semibold">Where items are</h3><ul className="mt-2 divide-y divide-line border-y border-line empty:hidden">{all.data.areas.map((a) => <li key={a.name} className="flex justify-between py-2"><span>{a.name}</span><span>{a.n}</span></li>)}</ul></div>
+              {!!all.data.banned.length && <div><h3 className="font-semibold">Banned</h3><ul className="mt-2 divide-y divide-line border-y border-line">{all.data.banned.map((b) => <li key={b.id} className="flex items-center justify-between py-2">{b.name}<button type="button" className="link py-2 text-sm" disabled={act.busy} onClick={() => go(`/admin/users/${b.id}/unban`)}>Let back in</button></li>)}</ul></div>}
               <div><h3 className="font-semibold">Admin actions</h3><ul className="mt-2 divide-y divide-line border-y border-line empty:hidden">{all.data.log.map((l, n) => <li key={n} className="break-words py-2">{l.action}: {l.target}<span className="block text-sm text-gray">{l.by}, {ago(l.created_at)}</span></li>)}</ul></div>
             </div>
           </>

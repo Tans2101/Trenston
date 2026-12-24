@@ -55,7 +55,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "db", database)
     monkeypatch.setattr(photos, "LOCAL_DIR", tmp_path)
     monkeypatch.setattr(helper, "KEY", "")
-    with TestClient(server.app) as c:
+    with TestClient(server.app, raise_server_exceptions=False) as c:
         yield c
 
 

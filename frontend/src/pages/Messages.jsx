@@ -180,7 +180,7 @@ export function Conversation() {
       </ol>
       <div ref={end} />
       {data.can_chat ? (
-        <form className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); send.run(async () => { await api(`/requests/${id}/messages`, { method: "POST", json: { message: text } }); setText(""); await reload(); }); }}>
+        <form className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); send.run(async () => { await api(`/requests/${id}/messages`, { method: "POST", json: { message: text } }); setText((now) => (now === text ? "" : now)); await reload(); }); }}>
           <div className="flex-1"><label className="sr-only" htmlFor="text">Message</label>
             <textarea id="text" rows={2} className="input block resize-none" value={text} onChange={(e) => setText(e.target.value)} required maxLength={1000} placeholder={`Message ${who}`}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} /></div>

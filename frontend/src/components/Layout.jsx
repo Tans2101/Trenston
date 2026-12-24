@@ -1,20 +1,33 @@
 import { useEffect, useRef } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import mark from "@/assets/trenston-mark-mono.svg";
 import markWhite from "@/assets/trenston-mark-mono-white.svg";
 import { Loading, Page, Problem } from "@/components/ui";
 import { useSession } from "@/lib/session";
 
+const TITLES = { "/": "", "/wanted": "Wanted", "/give": "Give something away", "/help": "How it works", "/safety": "Safety and rules", "/privacy": "Privacy notice",
+  "/terms": "Terms of service", "/login": "Sign in", "/sign-up": "Make an account", "/welcome": "Before you start", "/account": "Your account", "/messages": "Inbox", "/admin": "Admin" };
+const spots = new Map();
+
+/** New pages start at the top. Going back returns to where you were. Each page gets its own tab title. */
 export function ScrollTop() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key } = useLocation();
+  const how = useNavigationType();
+  useEffect(() => { window.history.scrollRestoration = "manual"; }, []);
   useEffect(() => {
+    const name = TITLES[pathname] ?? (pathname.startsWith("/messages/") ? "Chat" : null);
+    if (name !== null) document.title = name ? `${name} | Trenston` : "Trenston: the Philippines' free marketplace";
     const spot = hash && document.getElementById(hash.slice(1));
-    if (spot) spot.scrollIntoView(); else window.scrollTo(0, 0);
-  }, [pathname, hash]);
+    const y = how === "POP" ? spots.get(key) : undefined;
+    if (y !== undefined) window.scrollTo(0, y); else if (spot) spot.scrollIntoView(); else window.scrollTo(0, 0);
+    const save = () => spots.set(key, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [pathname, hash, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
-const Badge = ({ n }) => (n ? <span className="ml-1.5 inline-block min-w-[1.25rem] bg-navy px-1 text-center text-xs font-semibold leading-5 text-white">{n}<span className="sr-only"> unread</span></span> : null);
+const Badge = ({ n }) => (n ? <span className="ml-1.5 inline-block min-w-[1.25rem] bg-navy px-1 text-center text-xs font-semibold leading-5 text-white">{n > 99 ? "99+" : n}<span className="sr-only"> unread</span></span> : null);
 
 const tab = ({ isActive }) => `inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 text-[0.9375rem] ${isActive ? "border-navy font-semibold text-ink" : "border-transparent text-gray hover:text-ink"}`;
 const Logo = ({ src, className = "" }) => <span className={`flex items-center gap-2 text-xl sm:gap-2.5 sm:text-[1.375rem] font-bold tracking-[-0.02em] ${className}`}><img src={src} alt="" className="h-7 w-7 sm:h-8 sm:w-8" />Trenston</span>;
@@ -29,7 +42,7 @@ export function Header() {
         <Link to="/" className="shrink-0 py-2"><Logo src={mark} /></Link>
         <nav aria-label="Main" className="ml-auto flex items-center gap-4 sm:gap-6">
           <NavLink to="/" end className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Browse</NavLink>
-          <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : ""}`}>Wanted</NavLink>
+          <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : "max-[359px]:!hidden"}`}>Wanted</NavLink>
           {inside ? (
             <>
               <NavLink to="/messages" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Inbox<Badge n={me.unread + me.updates} /></NavLink>
@@ -95,7 +108,7 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-white focus:p-3">Skip to content</a>
       <Header />
-      <main id="main" className="flex-1 pb-14 sm:pb-0"><Outlet /></main>
+      <main id="main" className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] sm:pb-0"><Outlet /></main>
       <Footer />
       <BottomNav />
     </div>

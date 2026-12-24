@@ -51,9 +51,14 @@ def new_id() -> str:
     return uuid.uuid4().hex
 
 
+# Control characters break searches and spreadsheets, and direction marks can make text read as something else.
+_INVISIBLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+
+
 def tidy(value: str) -> str:
     """Collapse stray whitespace but keep line breaks people meant."""
-    value = re.sub(r"[^\S\n]+", " ", (value or "").replace("\r", "")).strip()
+    value = _INVISIBLE.sub("", (value or "").replace("\r", ""))
+    value = re.sub(r"[^\S\n]+", " ", value).strip()
     return re.sub(r"\n{3,}", "\n\n", value)
 
 
@@ -71,7 +76,11 @@ async def ensure_indexes() -> None:
     await db.requests.create_index([("giver_id", ASCENDING), ("updated_at", DESCENDING)])
     await db.requests.create_index([("status", ASCENDING), ("pickup_at", ASCENDING)])
     await db.messages.create_index([("request_id", ASCENDING), ("created_at", ASCENDING)])
-    await db.reports.create_index([("target_id", ASCENDING), ("reporter_id", ASCENDING)], unique=True)
+    # One open report per person per thing. The first version of this also blocked new reports after the old one was closed.
+    if "target_id_1_reporter_id_1" in await db.reports.index_information():
+        await db.reports.drop_index("target_id_1_reporter_id_1")
+    await db.reports.create_index([("target_id", ASCENDING), ("reporter_id", ASCENDING)], unique=True, name="one_open_report",
+                                  partialFilterExpression={"status": "open"})
     await db.reports.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
     await db.blocks.create_index([("blocker_id", ASCENDING), ("blocked_id", ASCENDING)], unique=True)
     await db.blocks.create_index("blocked_id")
@@ -219,7 +228,7 @@ async def visible_listing(listing_id: str, user: dict) -> dict:
             {"listing_id": listing_id, "requester_id": uid, "status": {"$in": ["accepted", "collected"]}})):
         return row
     # Links get shared in group chats. For a while, say it has gone instead of showing an error.
-    if (row["status"] == "collected" and row.get("collected_at", row["updated_at"]) > now() - timedelta(days=config.GONE_DAYS)
+    if (row["status"] == "collected" and not row.get("hidden") and row.get("collected_at", row["updated_at"]) > now() - timedelta(days=config.GONE_DAYS)
             and not (uid and row["giver_id"] in await hidden_from(uid))):
         return row
     if row["status"] not in OPEN or row["expires_at"] < now() or (uid and row["giver_id"] in await hidden_from(uid)):
@@ -251,10 +260,22 @@ async def close_other_requests(listing: dict, keep: Optional[str] = None) -> Non
             await notify(r["requester_id"], f"This one has gone: {listing['title']}", f"/messages/{r['_id']}", email=r["status"] == "accepted")
 
 
+async def leave_requests(user_id: str) -> None:
+    """Someone has left. Close what they asked for, put anything promised to them back up, and tell those givers."""
+    async for r in db.requests.find({"requester_id": user_id, "status": {"$in": list(LIVE)}}):
+        await db.requests.update_one({"_id": r["_id"]}, {"$set": {"status": "closed", "updated_at": now()}})
+        if r["status"] == "accepted":
+            await db.listings.update_one({"_id": r["listing_id"], "status": "reserved"}, {"$set": {
+                "status": "available", "expires_at": now() + timedelta(days=config.LISTING_DAYS)}, "$unset": {"expiry_warned": "", "waiting_nudged": ""}})
+            if item := await db.listings.find_one({"_id": r["listing_id"]}):
+                await notify(r["giver_id"], f"The person you picked has left, so this is back up: {item['title']}", f"/item/{item['_id']}")
+
+
 async def hand_over(row: dict, req: Optional[dict] = None) -> None:
     """The item has gone, to a member or to somebody else. Contact details go with it."""
-    done = await db.listings.update_one({"_id": row["_id"], "status": {"$in": list(OPEN)}}, {
-        "$set": {"status": "collected", "collected_at": now(), "updated_at": now()}, "$unset": {"contact": "", "contact_for": ""}})
+    # One being checked can still be handed over to someone already picked, but it stays out of sight.
+    done = await db.listings.update_one({"_id": row["_id"], "status": {"$in": [*OPEN, "in_review"]}}, {
+        "$set": {"status": "collected", "collected_at": now(), "updated_at": now(), "hidden": row["status"] == "in_review"}, "$unset": {"contact": "", "contact_for": ""}})
     if not done.modified_count:
         raise HTTPException(409, "This has already changed. Refresh to see the latest.")
     if req:
@@ -351,6 +372,8 @@ async def update_me(body: MeIn, user: dict = Depends(signed_in)):
             raise HTTPException(422, "Add your name.")
         if safety.listing_problem(changes["name"]):
             raise HTTPException(422, "Use a name, not contact details.")
+        if safety.looks_like_staff(changes["name"]) and not is_admin(user):
+            raise HTTPException(422, "Use your own name. That one could be mistaken for our team.")
     if changes:
         await db.users.update_one({"_id": user["_id"]}, {"$set": changes})
     return await me({**user, **changes})
@@ -364,10 +387,7 @@ async def delete_me(user: dict = Depends(signed_in)):
         raise HTTPException(503, "Could not delete your account right now. Nothing was changed. Try again in a minute.")
     async for row in db.listings.find({"giver_id": uid, "status": {"$ne": "removed"}}):
         await remove_listing(row)
-    async for r in db.requests.find({"requester_id": uid, "status": "accepted"}):
-        await db.listings.update_one({"_id": r["listing_id"], "status": "reserved"}, {"$set": {"status": "available"}})
-    await db.requests.update_many({"requester_id": uid, "status": {"$in": list(LIVE)}},
-                                  {"$set": {"status": "closed", "updated_at": now()}})
+    await leave_requests(uid)
     await db.listings.update_many({"giver_id": uid}, {"$set": {"title": "Removed item", "description": ""}})
     await db.messages.update_many({"sender_id": uid}, {"$set": {"body": "Message deleted"}})
     await db.blocks.delete_many({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]})
@@ -387,6 +407,10 @@ class WelcomeIn(BaseModel):
 async def welcome(body: WelcomeIn, user: dict = Depends(signed_in)):
     if not (body.allowed and body.rules):
         raise HTTPException(422, "Please confirm both boxes to continue.")
+    if not user.get("email_verified"):      # they may have confirmed it since they first signed in
+        fresh = await auth.fetch_profile(user["_id"])
+        user = {**user, "email": fresh["email"], "email_verified": fresh["email_verified"]}
+        await db.users.update_one({"_id": user["_id"]}, {"$set": {"email": user["email"], "email_verified": user["email_verified"]}})
     if not user.get("email_verified"):
         raise HTTPException(403, "Verify your email address first, then try again.")
     if not (user.get("name") and user.get("place")):
@@ -423,7 +447,7 @@ async def updates(user: dict = Depends(member)):
 
 def word_search(q: str, *fields: str) -> list[dict]:
     out = []
-    for word in q.split()[:6]:
+    for word in tidy(q).split()[:6]:
         pattern = {"$regex": re.escape(word), "$options": "i"}
         out.append({"$or": [{f: pattern} for f in fields]})
     return out
@@ -432,7 +456,10 @@ def word_search(q: str, *fields: str) -> list[dict]:
 async def page_near(coll, where: dict, spot: Optional[dict], radius: Optional[int], before: Optional[datetime], size: int = 24):
     """Newest first, kept to a circle around the person when they've chosen a place."""
     if before:
-        where["created_at"] = {"$lt": before if before.tzinfo else before.replace(tzinfo=timezone.utc)}
+        try:
+            where["created_at"] = {"$lt": before.astimezone(timezone.utc) if before.tzinfo else before.replace(tzinfo=timezone.utc)}
+        except OverflowError:
+            raise HTTPException(422, "That date is out of range.")
     if spot and radius:
         where.update(places.box(spot["lat"], spot["lng"], radius))
     rows: list[dict] = []
@@ -533,6 +560,7 @@ async def save_photos(cleaned: list[bytes]) -> list[str]:
 
 async def announce(row: dict) -> None:
     """Tell people whose alert matches an item that has just gone live."""
+    await db.listings.update_one({"_id": row["_id"]}, {"$set": {"announced": True}})
     skip = {row["giver_id"], *await hidden_from(row["giver_id"])}
     text = f"{row['title']} {row['description']}".lower()
     spot = row["place"]
@@ -706,7 +734,7 @@ async def renew_listing(listing_id: str, user: dict = Depends(member)):
     if row["status"] != "available":
         raise HTTPException(409, "Only available items can be renewed.")
     await db.listings.update_one({"_id": listing_id}, {"$set": {"expires_at": now() + timedelta(days=config.LISTING_DAYS)},
-                                                          "$unset": {"expiry_warned": ""}})
+                                                          "$unset": {"expiry_warned": "", "lapsed": "", "waiting_nudged": ""}})
     return {"ok": True}
 
 
@@ -860,12 +888,14 @@ async def ask_for_item(listing_id: str, body: Words, user: dict = Depends(member
         raise HTTPException(409, f"You have {config.MAX_OPEN_ASKS} requests waiting. Wait for an answer or withdraw one first.")
     await limit(uid, "ask", 20)
     old = await db.requests.find_one({"listing_id": listing_id, "requester_id": uid})
-    if old and old["status"] != "withdrawn":
+    if old and old["status"] not in ("withdrawn", "released", "closed"):
         raise HTTPException(409, "You've already asked for this item.")
     fresh = {"message": body.message, "status": "pending", "unread": [row["giver_id"]], "updated_at": now(), "created_at": now()}
     if old:
-        await db.requests.update_one({"_id": old["_id"]}, {"$set": fresh})
-        req = {**old, **fresh}
+        # Start clean: nothing about an earlier pickup carries over.
+        stale = {k: "" for k in ("pickup_at", "pickup_where", "pickup_by", "reminded", "asked_done", "asked_stale", "asked_giver")}
+        await db.requests.update_one({"_id": old["_id"]}, {"$set": fresh, "$unset": stale})
+        req = {k: v for k, v in {**old, **fresh}.items() if k not in stale}
     else:
         req = {"_id": new_id(), "listing_id": listing_id, "giver_id": row["giver_id"], "requester_id": uid, **fresh}
         try:
@@ -1080,6 +1110,8 @@ async def report(body: ReportIn, user: dict = Depends(member)):
         raise HTTPException(409, "You can't report yourself.")
     await limit(uid, "report", 10)
     urgent = body.reason in config.URGENT_REASONS
+    if await db.reports.find_one({"target_id": body.target_id, "reporter_id": uid, "status": "open"}):
+        raise HTTPException(409, "You've already reported this. We'll look at it.")
     try:
         await db.reports.insert_one({"_id": new_id(), "kind": body.kind, "target_id": body.target_id, "about_id": about,
                                      "reporter_id": uid, "reason": body.reason, "details": tidy(body.details),
@@ -1088,8 +1120,8 @@ async def report(body: ReportIn, user: dict = Depends(member)):
         raise HTTPException(409, "You've already reported this. We'll look at it.")
     if body.kind != "conversation" and not row.get("cleared"):
         if await db.reports.count_documents({"target_id": body.target_id, "status": "open"}) >= (1 if urgent else config.REPORTS_TO_HIDE):
-            coll, live = (db.listings, "available") if body.kind == "listing" else (db.wanted, "open")
-            await coll.update_one({"_id": body.target_id, "status": live}, {"$set": {"status": "in_review"}})
+            coll, live = (db.listings, list(OPEN)) if body.kind == "listing" else (db.wanted, ["open"])
+            await coll.update_one({"_id": body.target_id, "status": {"$in": live}}, {"$set": {"status": "in_review"}})
     for email in config.ADMIN_EMAILS:
         boss = await db.users.find_one({"email": email})
         if boss:
@@ -1143,6 +1175,7 @@ async def overview(_: dict = Depends(admin)):
         "collected": by.get("collected", 0), "repeat_givers": repeat[0]["n"] if repeat else 0,
         "wanted": await db.wanted.count_documents({"status": "open"}),
         "areas": [{"name": a["_id"], "n": a["n"]} for a in areas],
+        "banned": [{"id": u["_id"], "name": short_name(u)} for u in await db.users.find({"banned": True}).to_list(200)],
         "log": [{"by": r["by"], "action": r["action"], "target": r["target"], "created_at": r["created_at"]}
                 for r in await db.log.find().sort("created_at", -1).to_list(30)],
     }
@@ -1201,10 +1234,12 @@ async def review(kind: Literal["listing", "wanted"], post_id: str, action: Liter
         await (remove_listing(row) if kind == "listing" else coll.update_one({"_id": post_id}, {"$set": {"status": "removed"}}))
         await notify(owner, f"Removed for breaking the rules: {row['title']}", "/safety")
     else:
+        promised = kind == "listing" and await db.requests.find_one({"listing_id": post_id, "status": "accepted"})
+        live = "reserved" if promised else live
         done = await coll.update_one({"_id": post_id, "status": "in_review"}, {"$set": {"status": live, "cleared": True}})
         if done.modified_count:
             await notify(owner, f"Checked and now live: {row['title']}", f"/item/{post_id}" if kind == "listing" else "/wanted")
-            if kind == "listing":
+            if kind == "listing" and not promised and not row.get("announced"):
                 await announce(row)
     await db.reports.update_many({"target_id": post_id, "status": "open"}, {"$set": {"status": "closed", "closed_at": now()}})
     await record(boss, "Approved" if action == "approve" else "Removed", row["title"])
@@ -1232,11 +1267,17 @@ async def ban(user_id: str, boss: dict = Depends(admin)):
     await db.alerts.delete_many({"user_id": user_id})
     async for row in db.listings.find({"giver_id": user_id, "status": {"$in": [*OPEN, "in_review"]}}):
         await remove_listing(row)
-    async for r in db.requests.find({"requester_id": user_id, "status": {"$in": list(LIVE)}}):
-        await db.requests.update_one({"_id": r["_id"]}, {"$set": {"status": "closed", "updated_at": now()}})
-        if r["status"] == "accepted":
-            await db.listings.update_one({"_id": r["listing_id"], "status": "reserved"}, {"$set": {"status": "available"}})
+    await leave_requests(user_id)
     await db.reports.update_many({"about_id": user_id, "status": "open"}, {"$set": {"status": "closed", "closed_at": now()}})
+    return {"ok": True}
+
+
+@api.post("/admin/users/{user_id}/unban")
+async def unban(user_id: str, boss: dict = Depends(admin)):
+    target = await db.users.find_one_and_update({"_id": user_id, "banned": True}, {"$set": {"banned": False}})
+    if not target:
+        raise HTTPException(404, "Person not found.")
+    await record(boss, "Unbanned", short_name(target))
     return {"ok": True}
 
 
@@ -1278,6 +1319,8 @@ async def run_nudges() -> None:
             await notify(item["giver_id"], f"People are waiting for an answer: {item['title']}", f"/item/{item['_id']}")
     async for x in each(db.listings, {"status": "available", "expires_at": {"$gt": t, "$lt": t + timedelta(days=3)}}, "expiry_warned"):
         await notify(x["giver_id"], f"This comes down in 3 days unless you renew it: {x['title']}", f"/item/{x['_id']}")
+    async for x in each(db.listings, {"status": "available", "expires_at": {"$lt": t - timedelta(days=config.LAPSED_DAYS)}}, "lapsed"):
+        await close_other_requests(x)
     # Closed reports are kept for a year, then deleted with any photos held only as evidence.
     async for r in db.reports.find({"status": "closed", "closed_at": {"$lt": t - timedelta(days=config.KEEP_REPORTS_DAYS)}}):
         item = await db.listings.find_one({"_id": r["target_id"]})
@@ -1310,6 +1353,11 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Trenston giveaway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=config.ORIGINS, allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
+
+
+@app.exception_handler(UnicodeDecodeError)
+async def unreadable(_: Request, __: Exception):
+    return JSONResponse({"detail": "That couldn't be read. Please try again."}, status_code=400)
 
 
 @app.middleware("http")

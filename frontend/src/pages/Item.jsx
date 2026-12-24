@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ReportDialog from "@/components/ReportDialog";
 import { Confirm, Dialog, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
@@ -140,13 +140,15 @@ export default function Item() {
   const [shown, setShown] = useState(0);
   const [asking, setAsking] = useState(null);
   const renew = useAction();
+  const title = item?.title;
+  useEffect(() => { document.title = title ? `Free: ${title} | Trenston` : "Trenston"; }, [title]);
   if (!item) return <Page>{error ? <><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">Look around</Link></> : <Loading />}</Page>;
   if (error?.status === 404) return <Page><Problem error={error} /><Link className="link mt-5 inline-block py-2" to="/">Look around</Link></Page>;
   const expired = new Date(item.expires_at) < new Date();
   return (
     <Page>
       <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
-        <div>
+        <div className="min-w-0">
           <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-mist"><img src={item.photos[Math.min(shown, item.photos.length - 1)]} alt={item.title} className="h-full w-full object-contain" /></div>
           {item.photos.length > 1 && (
             <div className="mt-3 flex gap-3">
@@ -157,7 +159,7 @@ export default function Item() {
             </div>
           )}
         </div>
-        <div>
+        <div className="min-w-0">
           {(item.status !== "available" || expired) && <Tag strong>{expired && item.status === "available" ? "Expired" : ITEM_LABEL[item.status]}</Tag>}
           <h1 className="display mt-2 break-words text-4xl leading-[1.08]">{item.title}</h1>
           <p className="mt-2 text-xl font-semibold text-navy">Free</p>
