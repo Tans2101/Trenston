@@ -85,7 +85,7 @@ export default function Give() {
   return (
     <Page narrow>
       <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "What are you letting go of?"}</h1>
-      <p className="mt-3 text-gray">If you'd hand it to a friend, it belongs here. <Link className="link" to="/rules" target="_blank">What you can't give</Link></p>
+      <p className="mt-3 text-gray">If you'd hand it to a friend, it belongs here. <Link className="link" to="/safety#not-allowed" target="_blank">What can't be listed</Link></p>
       {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} is after one of these: <span className="font-semibold">{wanted.title}</span>. We'll let them know the moment you post.</p>}
       <form className="mt-8 space-y-6" onSubmit={submit}>
         {!id && (
@@ -118,11 +118,11 @@ export default function Give() {
           <textarea id="description" className="input min-h-[110px]" value={form.description} onChange={set("description")} maxLength={1000} placeholder="Size, age, scratches, the drawer that sticks" />
         </div>
         <div className="grid gap-6 sm:grid-cols-2">{choice("category", "Category", options.categories)}{choice("condition", "Condition", options.conditions)}</div>
-        {!id && <div><PlacePicker value={place} onChange={setPlace} label="Where is it?" /><p className="mt-1.5 text-sm text-gray">Others see the city and a rough distance, never your address.</p></div>}
+        {!id && <div><PlacePicker value={place} onChange={setPlace} label="Where is it?" /><p className="mt-1.5 text-sm text-gray">Shown as a city and a rough distance.</p></div>}
         <div>
           <label className="label" htmlFor="contact">Contact details <span className="font-normal text-gray">(optional)</span></label>
           <input id="contact" className="input" value={form.contact} onChange={set("contact")} maxLength={80} placeholder="Messenger, Viber or phone" autoComplete="off" />
-          <p className="mt-1.5 text-sm text-gray">People can always message you here, so you don't need this. Under 18? Leave it out, or use a parent's.</p>
+          <p className="mt-1.5 text-sm text-gray">People can always message you here, so this is up to you.</p>
           {form.contact.trim() && (
             <div className="mt-4"><label className="label" htmlFor="contact_for">Who can see them?</label>
               <select id="contact_for" className="input" value={form.contact_for} onChange={set("contact_for")}><option value="picked">Only the person I pick</option><option value="members">Any signed-in member</option></select></div>

@@ -6,8 +6,11 @@ import { Loading, Page, Problem } from "@/components/ui";
 import { useSession } from "@/lib/session";
 
 export function ScrollTop() {
-  const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const spot = hash && document.getElementById(hash.slice(1));
+    if (spot) spot.scrollIntoView(); else window.scrollTo(0, 0);
+  }, [pathname, hash]);
   return null;
 }
 
@@ -33,7 +36,7 @@ export function Header() {
               <NavLink to="/account" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>You</NavLink>
             </>
           ) : <Link to="/login" className={tab({})}>Sign in</Link>}
-          <Link to="/give" className={`btn min-h-[40px] gap-0 whitespace-pre px-4 py-1.5 ${inside ? "!hidden sm:!inline-flex" : ""}`}>Give<span className="hidden sm:inline"> something</span></Link>
+          <Link to="/give" className={`btn btn-sweep min-h-[40px] gap-0 whitespace-pre px-4 py-1.5 ${inside ? "!hidden sm:!inline-flex" : ""}`}>Give<span className="hidden sm:inline"> something</span></Link>
         </nav>
       </div>
     </header>
@@ -56,7 +59,7 @@ function BottomNav() {
 
 const LINKS = {
   Marketplace: [["/", "Browse"], ["/wanted", "Wanted"], ["/give", "Give something away"]],
-  Help: [["/help", "How it works"], ["/rules", "Rules and safety"], ["/privacy", "Privacy"], ["/terms", "Terms"]],
+  Help: [["/help", "How it works"], ["/safety", "Safety and rules"], ["/privacy", "Privacy"], ["/terms", "Terms"]],
 };
 const SOCIAL = [["https://www.instagram.com/usetrenston/", "Instagram"], ["https://www.linkedin.com/company/trenston/", "LinkedIn"]];
 const foot = "inline-block py-1.5 text-sm text-[#B5B5B5] underline-offset-4 hover:text-white hover:underline";

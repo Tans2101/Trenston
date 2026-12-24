@@ -12,16 +12,19 @@
   dialog::backdrop { background: rgb(10 10 10 / 0.55); }
 }
 @layer components {
-  .btn {
-    @apply relative isolate inline-flex min-h-[46px] items-center justify-center gap-2 overflow-hidden rounded-[10px] border border-ink bg-ink px-5 py-2.5 text-[0.9375rem] font-semibold leading-tight text-white disabled:cursor-not-allowed disabled:opacity-50;
-    --sweep: #0B2A5B;
-  }
-  .btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sweep); transform: scaleX(0); transform-origin: right center; transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
-  .btn:not(:disabled):hover::before { transform: scaleX(1); transform-origin: left center; }
-  .btn-line { @apply bg-white text-ink hover:text-white; --sweep: #0A0A0A; }
-  .btn-white { @apply border-white bg-white text-ink hover:text-white; --sweep: #153B7A; }
-  .btn-ghost { @apply border-white/50 bg-transparent text-white hover:text-ink; --sweep: #FFFFFF; }
-  .btn-danger { @apply border-danger bg-white text-danger hover:text-white; --sweep: #A11B1B; }
+  .btn { @apply relative isolate inline-flex min-h-[46px] items-center justify-center gap-2 overflow-hidden rounded-[10px] border border-ink bg-ink px-5 py-2.5 text-[0.9375rem] font-semibold leading-tight text-white enabled:hover:border-navy enabled:hover:bg-navy disabled:cursor-not-allowed disabled:opacity-50; }
+  a.btn:hover { @apply border-navy bg-navy; }
+  .btn-line, a.btn-line { @apply bg-white text-ink; }
+  .btn-line:not(:disabled):hover, a.btn-line:hover { @apply border-ink bg-mist; }
+  .btn-danger { @apply border-danger bg-white text-danger; }
+  .btn-danger:not(:disabled):hover { @apply border-danger bg-danger text-white; }
+  /* The sweep is for the few buttons that invite people in. Everyday buttons keep the look, not the motion. */
+  .btn-sweep { --sweep: #0B2A5B; }
+  a.btn-sweep:hover { @apply border-ink bg-ink; }
+  .btn-sweep::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sweep); transform: scaleX(0); transform-origin: right center; transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+  .btn-sweep:hover::before { transform: scaleX(1); transform-origin: left center; }
+  .btn-line.btn-sweep { --sweep: #0A0A0A; }
+  a.btn-line.btn-sweep:hover { @apply bg-white text-white; }
   .input { @apply w-full rounded-lg border border-[#8A8A86] bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-gray focus:border-navy; }
   .label { @apply mb-1.5 block text-sm font-semibold; }
   .link { @apply underline decoration-1 underline-offset-4 hover:decoration-2; }
@@ -29,8 +32,8 @@
   .display { @apply font-semibold tracking-[-0.032em]; }
   /* Trenston's marked word: a navy label pinned over a yellow frame. */
   .mark { position: relative; z-index: 0; display: inline-block; padding: 0 0.16em; margin: 0 0.02em 0 0.1em; color: #fff; white-space: nowrap; }
-  .mark::after { content: ""; position: absolute; z-index: -1; inset: 0.02em 0 -0.13em; background: #0B2A5B; border-radius: 0.12em; transform: rotate(-1.6deg); }
-  .mark::before { content: ""; position: absolute; z-index: -2; inset: 0.02em -0.02em -0.13em; border: 0.045em solid #F2C94C; border-radius: 0.12em; transform: rotate(1.4deg); }
+  .mark::after { content: ""; position: absolute; z-index: -1; inset: 0.04em 0 -0.13em; background: #0B2A5B; border-radius: 0.12em; transform: rotate(-1.6deg); }
+  .mark::before { content: ""; position: absolute; z-index: -2; inset: 0.04em -0.02em -0.13em; border: 0.045em solid #F2C94C; border-radius: 0.12em; transform: rotate(1.4deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .mark::after { animation: mark-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.25s backwards; }

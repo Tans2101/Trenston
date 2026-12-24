@@ -97,7 +97,7 @@ async def limit(user_id: str, action: str, most: int, hours: int = 24) -> None:
 async def _send_email(to: str, subject: str, line: str, path: str) -> None:
     link = config.APP_URL + path
     body = (f"<p>{html.escape(line)}</p><p><a href=\"{html.escape(link)}\">Open it on Trenston</a></p>"
-            "<p style=\"color:#555\">Meet in a public place, and never pay for an item here.</p>")
+            "<p style=\"color:#555\">You can turn these emails off on your account page.</p>")
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post("https://api.resend.com/emails", json={
@@ -119,6 +119,10 @@ async def notify(user_id: str, line: str, path: str, email: bool = True) -> None
         task = asyncio.create_task(_send_email(user["email"], line, line, path))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
+
+
+def has_agreed(user: dict) -> bool:
+    return bool(user.get("agreed_at")) and user.get("terms", 1) >= config.TERMS_VERSION
 
 
 def is_admin(user: dict) -> bool:
@@ -144,7 +148,7 @@ async def signed_in(authorization: Optional[str] = Header(None)) -> dict:
 
 
 async def member(user: dict = Depends(signed_in)) -> dict:
-    if not user.get("agreed_at"):
+    if not has_agreed(user):
         raise HTTPException(409, "Finish setting up your account first.")
     return user
 
@@ -261,7 +265,15 @@ async def hand_over(row: dict, req: Optional[dict] = None) -> None:
 async def remove_listing(row: dict) -> None:
     await db.listings.update_one({"_id": row["_id"]}, {"$set": {"status": "removed", "updated_at": now(), "photos": []}, "$unset": {"contact": "", "contact_for": ""}})
     await close_other_requests(row)
-    for key in row["photos"]:
+    await drop_photos(row["_id"], row["photos"])
+
+
+async def drop_photos(listing_id: str, keys: list[str]) -> None:
+    """Delete photos, except any kept as evidence for a report."""
+    evidence = {k async for r in db.reports.find({"target_id": listing_id}) for k in (r.get("snapshot") or {}).get("photos", [])}
+    for key in keys:
+        if key in evidence:
+            continue
         try:
             await asyncio.to_thread(photos.delete, key)
         except Exception:
@@ -313,7 +325,7 @@ async def me(user: dict = Depends(signed_in)):
     return {
         "id": uid, "name": user.get("name") or "", "shown_as": short_name(user), "email": user.get("email"),
         "email_updates": user.get("email_updates", True), "is_admin": is_admin(user),
-        "ready": bool(user.get("agreed_at")), "place": user.get("place"),
+        "ready": has_agreed(user), "returning": bool(user.get("agreed_at")), "place": user.get("place"),
         # News about a conversation already shows as an unread conversation.
         "updates": await db.updates.count_documents({"user_id": uid, "read": False, "path": {"$not": re.compile("^/messages/")}}),
         "unread": sum(1 for r in unread if uid in (r.get("unread") or [])),
@@ -356,6 +368,7 @@ async def delete_me(user: dict = Depends(signed_in)):
         await db.listings.update_one({"_id": r["listing_id"], "status": "reserved"}, {"$set": {"status": "available"}})
     await db.requests.update_many({"requester_id": uid, "status": {"$in": list(LIVE)}},
                                   {"$set": {"status": "closed", "updated_at": now()}})
+    await db.listings.update_many({"giver_id": uid}, {"$set": {"title": "Removed item", "description": ""}})
     await db.messages.update_many({"sender_id": uid}, {"$set": {"body": "Message deleted"}})
     await db.blocks.delete_many({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]})
     await db.requests.update_many({"requester_id": uid}, {"$set": {"message": "Message deleted"}, "$unset": {"thanks": ""}})
@@ -366,7 +379,7 @@ async def delete_me(user: dict = Depends(signed_in)):
 
 
 class WelcomeIn(BaseModel):
-    allowed: bool = False   # 18 or older, or a parent or guardian agreed
+    allowed: bool = False   # 18 or older
     rules: bool = False
 
 
@@ -378,7 +391,7 @@ async def welcome(body: WelcomeIn, user: dict = Depends(signed_in)):
         raise HTTPException(403, "Verify your email address first, then try again.")
     if not (user.get("name") and user.get("place")):
         raise HTTPException(422, "Add your name and where you are first.")
-    await db.users.update_one({"_id": user["_id"]}, {"$set": {"agreed_at": now()}})
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"agreed_at": now(), "terms": config.TERMS_VERSION}})
     return {"ok": True}
 
 
@@ -683,10 +696,7 @@ async def remove_photo(listing_id: str, index: int, user: dict = Depends(member)
         raise HTTPException(409, "Keep at least one photo. Add another first.")
     key = row["photos"][index]
     await db.listings.update_one({"_id": listing_id}, {"$pull": {"photos": key}, "$set": {"updated_at": now()}})
-    try:
-        await asyncio.to_thread(photos.delete, key)
-    except Exception:
-        log.exception("photo delete failed")
+    await drop_photos(listing_id, [key])
     return {"photos": [photos.url(k) for k in row["photos"] if k != key]}
 
 
@@ -1040,6 +1050,16 @@ class ReportIn(BaseModel):
     details: str = Field("", max_length=1000)
 
 
+async def snapshot(kind: str, row: dict) -> dict:
+    """What was reported, as it was then, so editing or deleting it can't remove the evidence."""
+    if kind == "listing":
+        return {"title": row["title"], "text": row["description"], "photos": row["photos"]}
+    if kind == "wanted":
+        return {"title": row["title"], "text": row["note"]}
+    msgs = await db.messages.find({"request_id": row["_id"]}).sort("created_at", 1).to_list(500)
+    return {"messages": [{"sender_id": m["sender_id"], "body": m["body"], "created_at": m["created_at"]} for m in msgs]}
+
+
 @api.post("/reports", status_code=201)
 async def report(body: ReportIn, user: dict = Depends(member)):
     if body.reason not in config.REPORT_REASONS:
@@ -1059,20 +1079,21 @@ async def report(body: ReportIn, user: dict = Depends(member)):
     if about == uid:
         raise HTTPException(409, "You can't report yourself.")
     await limit(uid, "report", 10)
+    urgent = body.reason in config.URGENT_REASONS
     try:
         await db.reports.insert_one({"_id": new_id(), "kind": body.kind, "target_id": body.target_id, "about_id": about,
                                      "reporter_id": uid, "reason": body.reason, "details": tidy(body.details),
-                                     "status": "open", "created_at": now()})
+                                     "urgent": urgent, "snapshot": await snapshot(body.kind, row), "status": "open", "created_at": now()})
     except DuplicateKeyError:
         raise HTTPException(409, "You've already reported this. We'll look at it.")
     if body.kind != "conversation" and not row.get("cleared"):
-        if await db.reports.count_documents({"target_id": body.target_id, "status": "open"}) >= config.REPORTS_TO_HIDE:
+        if await db.reports.count_documents({"target_id": body.target_id, "status": "open"}) >= (1 if urgent else config.REPORTS_TO_HIDE):
             coll, live = (db.listings, "available") if body.kind == "listing" else (db.wanted, "open")
             await coll.update_one({"_id": body.target_id, "status": live}, {"$set": {"status": "in_review"}})
     for email in config.ADMIN_EMAILS:
         boss = await db.users.find_one({"email": email})
         if boss:
-            await notify(boss["_id"], f"New report: {body.reason}", "/admin")
+            await notify(boss["_id"], f"{'Urgent report' if urgent else 'New report'}: {body.reason}", "/admin")
     return {"ok": True}
 
 
@@ -1150,19 +1171,21 @@ async def items_csv(_: dict = Depends(admin)):
 async def queue(_: dict = Depends(admin)):
     held = await db.listings.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
     asks = await db.wanted.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
-    reports = await db.reports.find({"status": "open"}).sort("created_at", 1).to_list(100)
+    reports = await db.reports.find({"status": "open"}).sort([("urgent", -1), ("created_at", 1)]).to_list(100)
     who = await people([r["giver_id"] for r in held] + [r["user_id"] for r in asks] + [x for r in reports for x in (r["about_id"], r["reporter_id"])])
     out = []
     for r in reports:
         item = {"id": r["_id"], "kind": r["kind"], "reason": r["reason"], "details": r["details"], "created_at": r["created_at"],
-                "about": who[r["about_id"]], "reporter": who[r["reporter_id"]]}
+                "urgent": bool(r.get("urgent")), "about": who[r["about_id"]], "reporter": who[r["reporter_id"]]}
+        was = r.get("snapshot") or {}
         # Chats stay private unless one of the two people in it reports it.
         if r["kind"] == "conversation":
-            msgs = await db.messages.find({"request_id": r["target_id"]}).sort("created_at", 1).to_list(200)
+            msgs = was.get("messages") or await db.messages.find({"request_id": r["target_id"]}).sort("created_at", 1).to_list(200)
             item["messages"] = [{"from": who[m["sender_id"]]["name"] if m["sender_id"] in who else "Member", "body": m["body"]} for m in msgs]
         else:
             row = await (db.listings if r["kind"] == "listing" else db.wanted).find_one({"_id": r["target_id"]})
-            item["post"] = row and {"id": row["_id"], "title": row["title"], "status": row["status"]}
+            item["post"] = row and {"id": row["_id"], "title": was.get("title") or row["title"], "text": was.get("text", ""), "status": row["status"],
+                                    "photos": [photos.url(k) for k in was.get("photos", [])]}
         out.append(item)
     return {"held": [listing_out(r, who) for r in held], "wanted": [wanted_out(r, who, "") for r in asks], "reports": out}
 
@@ -1176,7 +1199,7 @@ async def review(kind: Literal["listing", "wanted"], post_id: str, action: Liter
     owner = row["giver_id"] if kind == "listing" else row["user_id"]
     if action == "remove":
         await (remove_listing(row) if kind == "listing" else coll.update_one({"_id": post_id}, {"$set": {"status": "removed"}}))
-        await notify(owner, f"Removed for breaking the rules: {row['title']}", "/rules")
+        await notify(owner, f"Removed for breaking the rules: {row['title']}", "/safety")
     else:
         done = await coll.update_one({"_id": post_id, "status": "in_review"}, {"$set": {"status": live, "cleared": True}})
         if done.modified_count:
@@ -1255,6 +1278,11 @@ async def run_nudges() -> None:
             await notify(item["giver_id"], f"People are waiting for an answer: {item['title']}", f"/item/{item['_id']}")
     async for x in each(db.listings, {"status": "available", "expires_at": {"$gt": t, "$lt": t + timedelta(days=3)}}, "expiry_warned"):
         await notify(x["giver_id"], f"This comes down in 3 days unless you renew it: {x['title']}", f"/item/{x['_id']}")
+    # Closed reports are kept for a year, then deleted with any photos held only as evidence.
+    async for r in db.reports.find({"status": "closed", "closed_at": {"$lt": t - timedelta(days=config.KEEP_REPORTS_DAYS)}}):
+        item = await db.listings.find_one({"_id": r["target_id"]})
+        await db.reports.delete_one({"_id": r["_id"]})
+        await drop_photos(r["target_id"], [k for k in (r.get("snapshot") or {}).get("photos", []) if k not in ((item or {}).get("photos") or [])])
 
 
 async def nudge_forever() -> None:

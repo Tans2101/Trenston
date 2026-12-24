@@ -56,10 +56,13 @@ export default function Admin() {
             ))}
             {q.reports.map((r) => (
               <li key={r.id} className="py-5">
+                {r.urgent && <span className="mr-2"><Tag strong>Urgent</Tag></span>}
                 <Tag strong>{{ listing: "Item reported", wanted: "Wanted post reported", conversation: "Chat reported" }[r.kind]}</Tag>
                 <p className="mt-2 font-semibold">{r.reason}</p>
                 {r.details && <p className="whitespace-pre-wrap break-words">{r.details}</p>}
                 <p className="text-sm text-gray">About {r.about.name}, reported by {r.reporter.name}, {ago(r.created_at)}{r.post ? `. Post: ${r.post.title} (${(ITEM_LABEL[r.post.status] || r.post.status).toLowerCase()})` : ""}</p>
+                {r.post?.text && <p className="mt-1 whitespace-pre-wrap break-words text-gray">{r.post.text}</p>}
+                {!!r.post?.photos?.length && <details className="mt-3"><summary className="cursor-pointer py-2 font-medium">See the photos ({r.post.photos.length})</summary><div className="mt-2 flex flex-wrap gap-3">{r.post.photos.map((p) => <img key={p} src={p} alt="Reported" className="h-36 w-48 bg-mist object-contain" />)}</div></details>}
                 {r.messages && <details className="mt-3"><summary className="cursor-pointer py-2 font-medium">Read the chat ({count(r.messages.length, "message")})</summary><ol className="mt-2 space-y-1 border-l-2 border-line pl-4">{r.messages.map((m, i) => <li key={i} className="break-words"><span className="font-medium">{m.from}:</span> {m.body}</li>)}</ol></details>}
                 <div className="mt-3 flex flex-wrap gap-3">
                   <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => go(`/admin/reports/${r.id}/close`)}>Close report</button>

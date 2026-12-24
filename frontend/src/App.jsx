@@ -8,7 +8,7 @@ import Give from "@/pages/Give";
 import Help from "@/pages/Help";
 import Item from "@/pages/Item";
 import Messages, { Conversation } from "@/pages/Messages";
-import { Privacy, Rules, Terms } from "@/pages/Policies";
+import { Privacy, Safety, Terms } from "@/pages/Policies";
 import SignInPage from "@/pages/SignIn";
 import Wanted from "@/pages/Wanted";
 import Welcome from "@/pages/Welcome";
@@ -29,7 +29,8 @@ export default function App() {
           <Route path="help" element={<Help />} />
           <Route path="login/*" element={<SignInPage mode="in" />} />
           <Route path="sign-up/*" element={<SignInPage mode="up" />} />
-          <Route path="rules" element={<Rules />} />
+          <Route path="safety" element={<Safety />} />
+          <Route path="rules" element={<Navigate to="/safety" replace />} />
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
           <Route element={<Members anywhere />}>

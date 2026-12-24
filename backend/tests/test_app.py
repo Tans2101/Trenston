@@ -414,3 +414,37 @@ def test_contact_details_reach_only_who_the_giver_chose(town):
     cai.get(f"/listings/{wide['id']}/contact", 404)
     cai.post(f"/blocks/{ana.id}", expect=200)
     cai.get(f"/listings/{shut['id']}/contact", 404)
+
+
+def test_everyone_confirms_they_are_18(town):
+    ana = town.person("ana")
+    item = ana.give()
+    set_row(town, "users", ana.id, terms=1)                                     # agreed to the older terms
+    me = ana.get("/me")
+    assert not me["ready"] and me["returning"]
+    ana.give(expect=409)
+    ana.post("/welcome", {"allowed": False, "rules": True}, 422)
+    ana.post("/welcome", {"allowed": True, "rules": True}, 200)
+    assert ana.get("/me")["ready"] and ana.get(f"/listings/{item['id']}")["mine"]
+
+
+def test_urgent_reports_hide_at_once_and_keep_the_evidence(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    ben.get("/listings")
+    item, other = ana.give(), ana.give("Chair")
+    rid = ask(ben, other)["id"]
+    ana.post(f"/requests/{rid}/messages", {"message": "something awful"}, 201)
+    ben.post("/reports", {"kind": "conversation", "target_id": rid, "reason": "Harassment"}, 201)
+    ben.post("/reports", {"kind": "listing", "target_id": item["id"], "reason": "Child safety"}, 201)
+    assert [i["title"] for i in ben.get("/listings")["items"]] == ["Chair"]
+    ana.call("DELETE", f"/listings/{item['id']}", 200)                          # deleting it, and the account, hides nothing
+    ana.call("DELETE", "/me", 200)
+    first, second = town.boss.get("/admin/queue")["reports"]
+    assert first["urgent"] and first["post"]["title"] == "Desk lamp"
+    assert town.client.get(first["post"]["photos"][0]).status_code == 200
+    assert second["messages"][-1]["body"] == "something awful"
+    assert "something awful" not in str(ben.get(f"/requests/{rid}"))
+    town.boss.post(f"/admin/reports/{first['id']}/close", expect=200)
+    set_row(town, "reports", first["id"], closed_at=server.now() - timedelta(days=400))
+    town.client.portal.call(server.run_nudges)
+    assert town.client.get(first["post"]["photos"][0]).status_code == 404

@@ -84,8 +84,7 @@ function PickupForm({ data, onSave }) {
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.run(() => onSave({ at: new Date(at).toISOString(), where })); }}>
       <div><label className="label" htmlFor="at">When?</label><input id="at" type="datetime-local" className="input" value={at} min={localInput(Date.now())} max={localInput(Date.now() + 30 * 86400000)} onChange={(e) => setAt(e.target.value)} required /></div>
-      <div><label className="label" htmlFor="where">Where?</label><input id="where" className="input" value={where} onChange={(e) => setWhere(e.target.value)} required minLength={3} maxLength={120} placeholder="Mall entrance, cafe or lobby" />
-        <p className="mt-1.5 text-sm text-gray">Choose a busy public place. Don't use a home address.</p></div>
+      <div><label className="label" htmlFor="where">Where?</label><input id="where" className="input" value={where} onChange={(e) => setWhere(e.target.value)} required minLength={3} maxLength={120} placeholder="Mall entrance, cafe or lobby" /></div>
       <Problem error={act.error} />
       <button className="btn" type="submit" disabled={act.busy}>Save pickup</button>
     </form>
@@ -159,7 +158,7 @@ export function Conversation() {
       {data.status === "accepted" && (
         <div className="mt-4 rounded-[10px] bg-navy-soft px-4 py-4">
           {data.pickup ? <p><span className="font-semibold">{pickupTime(data.pickup.at)}</span><span className="block break-words">{data.pickup.where}</span><span className="block text-sm text-gray">{data.pickup.mine ? "You" : who} set this. Not right? Change it or say so below.</span></p>
-            : <p><span className="font-semibold">Agree a time and a public place.</span> Meet in the daytime, and don't share your home address.</p>}
+            : <p className="font-semibold">When and where works for you both?</p>}
           {data.contact && <p className="mt-3 break-words">You can also reach {who} here: <span className="font-semibold">{data.contact}</span></p>}
           <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" className={`btn ${data.pickup ? "btn-line" : ""}`} onClick={() => setAsking("pickup")}>{data.pickup ? "Change pickup" : "Set a pickup"}</button>
@@ -192,6 +191,7 @@ export function Conversation() {
       <div className="mt-3 space-y-3"><Problem error={send.error} /><Problem error={act.error} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">
         {data.status === "pending" && !giver && <button type="button" className="link py-2" disabled={act.busy} onClick={() => go("withdraw")}>Withdraw request</button>}
+        <Link className="link py-2" to="/safety">Safety</Link>
         <button type="button" className="link py-2" onClick={() => setAsking("report")}>Report chat</button>
         {!data.blocked && <button type="button" className="link py-2" onClick={() => setAsking("block")}>Block {who}</button>}
       </div>

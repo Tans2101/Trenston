@@ -54,7 +54,10 @@ CATEGORIES = [
     "Sports", "Toys and games", "Baby and kids", "Other",
 ]
 CONDITIONS = ["Like new", "Good", "Worn but works", "Needs repair"]
-REPORT_REASONS = ["Not free or asking for money", "Banned or unsafe item", "Harassment", "Scam or fake", "No-show", "Other"]
+URGENT_REASONS = ["Child safety", "Threats or danger"]      # hidden at once, and first in the admin queue
+REPORT_REASONS = ["Not free or asking for money", "Banned or unsafe item", "Harassment", "Scam or fake", "No-show", *URGENT_REASONS, "Someone under 18", "Other"]
+TERMS_VERSION = 2        # raise this when the terms change in a way people must agree to again. 2: members must be 18 or older
+KEEP_REPORTS_DAYS = 365  # how long a closed report and its evidence are kept
 
 LISTING_DAYS = 30
 WANTED_DAYS = 30

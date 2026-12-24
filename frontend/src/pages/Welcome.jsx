@@ -30,7 +30,8 @@ export default function Welcome() {
   };
   return (
     <Page narrow>
-      <h1 className="text-3xl sm:text-4xl">Before you start</h1>
+      <h1 className="text-3xl sm:text-4xl">{me.returning ? "We've updated our terms" : "Before you start"}</h1>
+      {me.returning && <p className="mt-3 text-gray">Trenston is now for people aged 18 and over. Please confirm the two points below to carry on.</p>}
       <form className="mt-8 space-y-6" onSubmit={submit}>
         <div>
           <label className="label" htmlFor="name">Your name</label>
@@ -42,9 +43,9 @@ export default function Welcome() {
           <p className="mt-1.5 text-sm text-gray">Others only see your city and roughly how far away you are.</p>
         </div>
         <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-navy" checked={form.allowed} onChange={tick("allowed")} required />
-          <span>I'm 18 or older, or my parent or guardian has agreed and will come with me to pickups.</span></label>
+          <span>I'm 18 or older.</span></label>
         <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-navy" checked={form.rules} onChange={tick("rules")} required />
-          <span>I'll follow the <Link className="link" to="/rules" target="_blank">rules</Link> and <Link className="link" to="/terms" target="_blank">terms</Link>.</span></label>
+          <span>I agree to the <Link className="link" to="/terms" target="_blank">terms</Link> and <Link className="link" to="/safety#rules" target="_blank">rules</Link>, and I've read the <Link className="link" to="/privacy" target="_blank">privacy notice</Link>.</span></label>
         <Problem error={act.error} />
         <button className="btn" type="submit" disabled={act.busy}>{act.busy ? "Saving" : "Let me in"}</button>
       </form>
