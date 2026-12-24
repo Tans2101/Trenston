@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Avatar from "@/components/Avatar";
 import Gone from "@/components/Gone";
+import ItemCard from "@/components/ItemCard";
 import PlacePicker from "@/components/PlacePicker";
 import { Confirm, Dialog, Empty, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -93,6 +94,13 @@ function Listings({ items, error, reload }) {
   );
 }
 
+function Saved() {
+  const { data, error, reload } = useLoad("/saves");
+  if (!data) return error ? <Problem error={error} retry={reload} /> : <Loading />;
+  if (!data.length) return <Empty title="Nothing saved yet"><p>See something you might want? Choose "Save" on the item and it'll wait for you here. Saving doesn't reserve it.</p><Link to="/" className="btn mt-5">See what's free</Link></Empty>;
+  return <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5">{data.map((i) => <ItemCard key={i.id} item={i} />)}</div>;
+}
+
 function Settings() {
   const { me, refresh, signOut } = useSession();
   const { setPlace } = usePlace();
@@ -136,7 +144,7 @@ export default function Account() {
   const { me } = useSession();
   const [params] = useSearchParams();
   const { data: items, error, reload } = useLoad("/listings/mine", 30000);
-  const settings = params.get("show") === "settings";
+  const show = params.get("show");
   const up = items?.filter((i) => i.status === "available" && !isExpired(i)).length ?? 0;
   const tab = (on) => `inline-flex min-h-[48px] items-center border-b-2 ${on ? "border-navy font-semibold" : "border-transparent text-gray hover:text-ink"}`;
   return (
@@ -155,10 +163,9 @@ export default function Account() {
         </dl>
       </header>
       <nav aria-label="Your account" className="mt-8 flex gap-7 border-b border-line">
-        <Link to="/account" replace className={tab(!settings)} aria-current={!settings ? "page" : undefined}>Your listings</Link>
-        <Link to="/account?show=settings" replace className={tab(settings)} aria-current={settings ? "page" : undefined}>Settings</Link>
+        {[["", "Your listings"], ["saved", "Saved"], ["settings", "Settings"]].map(([key, name]) => { const on = (show || "") === key; return <Link key={key} to={`/account${key && `?show=${key}`}`} replace className={tab(on)} aria-current={on ? "page" : undefined}>{name}</Link>; })}
       </nav>
-      <div className="mt-6">{settings ? <Settings /> : <Listings items={items} error={error} reload={reload} />}</div>
+      <div className="mt-6">{show === "settings" ? <Settings /> : show === "saved" ? <Saved /> : <Listings items={items} error={error} reload={reload} />}</div>
     </Page>
   );
 }

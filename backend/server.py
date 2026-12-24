@@ -84,6 +84,8 @@ async def ensure_indexes() -> None:
     await db.reports.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
     await db.blocks.create_index([("blocker_id", ASCENDING), ("blocked_id", ASCENDING)], unique=True)
     await db.blocks.create_index("blocked_id")
+    await db.saves.create_index([("user_id", ASCENDING), ("listing_id", ASCENDING)], unique=True)
+    await db.saves.create_index("listing_id")
     await db.missed.create_index("about_id")
     await db.updates.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
     await db.updates.create_index("created_at", expireAfterSeconds=60 * 86400)
@@ -290,6 +292,7 @@ async def hand_over(row: dict, req: Optional[dict] = None) -> None:
 
 async def remove_listing(row: dict) -> None:
     await db.listings.update_one({"_id": row["_id"]}, {"$set": {"status": "removed", "updated_at": now(), "photos": []}, "$unset": {"contact": "", "contact_for": ""}})
+    await db.saves.delete_many({"listing_id": row["_id"]})
     await close_other_requests(row)
     await drop_photos(row["_id"], row["photos"])
 
@@ -397,7 +400,7 @@ async def delete_me(user: dict = Depends(signed_in)):
     await db.messages.update_many({"sender_id": uid}, {"$set": {"body": "Message deleted"}})
     await db.blocks.delete_many({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]})
     await db.requests.update_many({"requester_id": uid}, {"$set": {"message": "Message deleted"}, "$unset": {"thanks": ""}})
-    for coll in (db.wanted, db.alerts, db.updates):
+    for coll in (db.wanted, db.alerts, db.updates, db.saves):
         await coll.delete_many({"user_id": uid})
     await db.users.delete_one({"_id": uid})
     return {"ok": True}
@@ -438,6 +441,7 @@ async def my_data(user: dict = Depends(signed_in)):
         "messages": await rows(db.messages, {"sender_id": uid}, "sender_id"),
         "wanted": await rows(db.wanted, {"user_id": uid}, "user_id"),
         "alerts": await rows(db.alerts, {"user_id": uid}, "user_id"),
+        "saved": await rows(db.saves, {"user_id": uid}, "user_id"),
     }
 
 
@@ -532,6 +536,36 @@ async def my_listings(user: dict = Depends(member)):
         r = picked.get(listing_id)
         return r and {"request_id": r["_id"], "name": names[r["requester_id"]]["name"], "pickup_at": r.get("pickup_at")}
     return [{**listing_out(r, who), "waiting": counts.get(r["_id"], 0), "picked": chosen(r["_id"]), "gone_at": r.get("collected_at")} for r in rows]
+
+
+@api.get("/saves")
+async def saved_items(user: dict = Depends(member)):
+    """Items someone kept for later, newest first. Ones that have gone say so for a while, then drop off."""
+    uid = user["_id"]
+    order = [s["listing_id"] for s in await db.saves.find({"user_id": uid}).sort("created_at", -1).to_list(config.MAX_SAVED)]
+    recent = now() - timedelta(days=config.GONE_DAYS)
+    rows = {r["_id"]: r for r in await db.listings.find({"_id": {"$in": order}, "giver_id": {"$nin": await hidden_from(uid)}, "$or": [
+        {"status": {"$in": list(OPEN)}, "expires_at": {"$gt": now()}},
+        {"status": "collected", "hidden": {"$ne": True}, "collected_at": {"$gt": recent}}]}).to_list(config.MAX_SAVED)}
+    who = await people([r["giver_id"] for r in rows.values()])
+    return [listing_out(rows[i], who) for i in order if i in rows]
+
+
+@api.put("/saves/{listing_id}")
+async def save_item(listing_id: str, user: dict = Depends(member)):
+    row = await visible_listing(listing_id, user)
+    if row["giver_id"] == user["_id"]:
+        raise HTTPException(409, "This is your own item.")
+    if await db.saves.count_documents({"user_id": user["_id"]}) >= config.MAX_SAVED:
+        raise HTTPException(409, f"You can save up to {config.MAX_SAVED} items. Remove some first.")
+    await db.saves.update_one({"user_id": user["_id"], "listing_id": listing_id}, {"$setOnInsert": {"_id": new_id(), "created_at": now()}}, upsert=True)
+    return {"saved": True}
+
+
+@api.delete("/saves/{listing_id}")
+async def unsave_item(listing_id: str, user: dict = Depends(member)):
+    await db.saves.delete_one({"user_id": user["_id"], "listing_id": listing_id})
+    return {"saved": False}
 
 
 @api.get("/people/{person_id}")
@@ -657,6 +691,7 @@ async def get_listing(listing_id: str, lat: Optional[float] = Query(None, ge=-90
     elif user["_id"]:
         r = await db.requests.find_one({"listing_id": listing_id, "requester_id": user["_id"]})
         out["my_request"] = r and {"id": r["_id"], "status": r["status"]}
+        out["saved"] = bool(await db.saves.find_one({"user_id": user["_id"], "listing_id": listing_id}))
     return out
 
 

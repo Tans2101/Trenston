@@ -483,3 +483,21 @@ def test_inbox_preview_and_your_listings(town):
     assert ana.get("/listings/mine")[0]["waiting"] == 1 and ana.get("/listings/mine")[0]["picked"] is None
     ana.post(f"/requests/{r}/accept", expect=200)
     assert ana.get("/listings/mine")[0]["picked"]["name"] == "Ben"
+
+
+def test_saving_items(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    lamp, chair, sofa = ana.give(), ana.give("Chair"), ana.give("Sofa")
+    for i in (lamp, chair, sofa, lamp):                                         # saving twice is harmless
+        ben.call("PUT", f"/saves/{i['id']}", 200)
+    assert [i["title"] for i in ben.get("/saves")] == ["Sofa", "Chair", "Desk lamp"] and ben.get(f"/listings/{lamp['id']}")["saved"]
+    assert "saved" not in str(town.client.get(f"/api/v1/listings/{lamp['id']}").json()) and ana.get("/saves") == []
+    ana.call("PUT", f"/saves/{lamp['id']}", 409)
+    ben.call("DELETE", f"/saves/{chair['id']}", 200)
+    ana.post(f"/listings/{lamp['id']}/gone", {}, 200)
+    ana.call("DELETE", f"/listings/{sofa['id']}", 200)
+    assert [(i["title"], i["status"]) for i in ben.get("/saves")] == [("Desk lamp", "collected")]
+    set_row(town, "listings", lamp["id"], collected_at=server.now() - timedelta(days=20))
+    assert ben.get("/saves") == []
+    ben.post(f"/blocks/{ana.id}", expect=200)
+    ben.call("PUT", f"/saves/{chair['id']}", 404)

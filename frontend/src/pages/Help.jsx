@@ -30,6 +30,7 @@ const QA = [
   ["What if they don't turn up?", "After the agreed time, open the chat and choose \"Plans fell through\". You can say they didn't come. The item goes back up for others."],
   ["Can I use it if I'm under 18?", "Not with your own account. A parent or another adult can list and collect things for you."],
   ["How do I know if someone messaged me?", "Your inbox shows a number when there's something new. We don't send emails about messages, so have a look now and then."],
+  ["What does Save do?", "It keeps an item on your account page so you can find it again. The giver isn't told, and it doesn't reserve the item. Message them if you want it."],
   ["How long does an item stay up?", "30 days. Your inbox tells you before it comes down, and you can renew it."],
 ];
 

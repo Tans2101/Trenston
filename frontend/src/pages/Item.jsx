@@ -24,6 +24,25 @@ function Share({ title }) {
   return <button type="button" className="link py-2" onClick={share}>{done ? "Link copied" : "Share"}</button>;
 }
 
+function Save({ item, member }) {
+  const navigate = useNavigate();
+  const [saved, setSaved] = useState(!!item.saved);
+  const act = useAction();
+  useEffect(() => { setSaved(!!item.saved); }, [item.saved]);
+  const press = () => {
+    if (!member) { navigate(`/sign-up?next=${encodeURIComponent(`/item/${item.id}`)}`); return; }
+    act.run(async () => setSaved((await api(`/saves/${item.id}`, { method: saved ? "DELETE" : "PUT" })).saved));
+  };
+  return (
+    <>
+      <button type="button" aria-pressed={saved} disabled={act.busy} onClick={press} className={`btn btn-line min-h-[44px] px-4 py-2 ${saved ? "border-navy text-navy" : ""}`}>
+        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M6 3.5h12v17l-6-4.5-6 4.5z" /></svg>{saved ? "Saved" : "Save"}
+      </button>
+      {act.error && <span className="basis-full"><Problem error={act.error} /></span>}
+    </>
+  );
+}
+
 function Ask({ item, reload }) {
   const [message, setMessage] = useState("");
   const act = useAction();
@@ -169,7 +188,8 @@ export default function Item() {
               <>
                 <Ask item={item} reload={reload} />
                 <Contact item={item} canSee={status === "in" && me.ready} />
-                <div className="mt-5 flex flex-wrap gap-x-6 text-sm text-gray">
+                <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray">
+                  {(item.status !== "collected" || item.saved) && <Save item={item} member={status === "in" && me.ready} />}
                   <Share title={item.title} />
                   {status === "in" && me.ready && <>
                   <button type="button" className="link py-2" onClick={() => setAsking("report")}>Report item</button>

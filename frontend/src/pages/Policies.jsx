@@ -83,7 +83,7 @@ export const Privacy = () => (
       "Place: the city you choose. If you share your location, we round it to about 1 km before saving it",
       "What you post: items, photos, wanted posts, requests, messages, pickup times and thank-you notes",
       "Contact details, only if you add them to an item",
-      "Your alerts, reports and blocks, and any missed pickups reported about you",
+      "Your alerts, saved items, reports and blocks, and any missed pickups reported about you",
       "Technical records our hosting companies keep, such as your IP address, browser and the time of a visit",
     ]} />
     <Part title="Why we use it" items={[
