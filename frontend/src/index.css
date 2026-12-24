@@ -38,7 +38,8 @@
 /* A pasted link has no spaces. Let it wrap instead of stretching the page. */
 @layer utilities { .break-words { overflow-wrap: anywhere; } }
 @media (prefers-reduced-motion: no-preference) {
-  .mark::after { animation: mark-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.25s backwards; }
-  @keyframes mark-in { from { transform: rotate(-1.6deg) scaleX(0); } }
+  /* It must be readable from the first frame, because white text sits on this label. */
+  .mark::after { animation: mark-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes mark-in { from { transform: rotate(1.4deg) scale(0.96); } }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
