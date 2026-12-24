@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { describe } from "@/components/Layout";
+import Gone from "@/components/Gone";
 import ReportDialog from "@/components/ReportDialog";
 import { Confirm, Dialog, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -110,28 +111,6 @@ function Contact({ item, canSee }) {
   );
 }
 
-function Gone({ item, onDone }) {
-  const asked = item.requests.filter((r) => ["pending", "accepted"].includes(r.status));
-  const [who, setWho] = useState(asked.find((r) => r.status === "accepted")?.id || (asked.length ? "" : "other"));
-  const act = useAction();
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api(`/listings/${item.id}/gone`, { method: "POST", json: { request_id: who === "other" ? null : who } }); await onDone(); }); }}>
-      {asked.length ? (
-        <fieldset><legend className="text-gray">Who has it now?</legend>
-          <div className="mt-2 divide-y divide-line border-y border-line">
-            {[...asked.map((r) => [r.id, r.person.name]), ["other", "Someone else"]].map(([v, name]) => (
-              <label key={v} className="flex min-h-[48px] items-center gap-3"><input type="radio" name="who" className="h-5 w-5 accent-navy" value={v} checked={who === v} onChange={() => setWho(v)} required />{name}</label>
-            ))}
-          </div>
-        </fieldset>
-      ) : <p className="text-gray">It comes off the board. This can't be undone.</p>}
-      {!!asked.length && <p className="mt-4 text-sm text-gray">It comes off the board and anyone else who asked is told. This can't be undone.</p>}
-      <div className="mt-4"><Problem error={act.error} /></div>
-      <button type="submit" className="btn mt-4" disabled={act.busy}>It's gone</button>
-    </form>
-  );
-}
-
 export default function Item() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -169,7 +148,7 @@ export default function Item() {
             <dt className="text-gray">Condition</dt><dd>{item.condition}</dd>
             <dt className="text-gray">Category</dt><dd>{item.category}</dd>
             <dt className="text-gray">Where</dt><dd>{item.area}{item.km && !item.mine ? `, ${distance(item).toLowerCase()}` : ""}</dd>
-            <dt className="text-gray">Giver</dt><dd>{item.mine ? "You" : `${item.giver.name}, ${given(item.giver)}`}</dd>
+            <dt className="text-gray">Giver</dt><dd>{item.mine ? "You" : <><Link className="link" to={`/person/${item.giver.id}`}>{item.giver.name}</Link>, {given(item.giver)}</>}</dd>
             <dt className="text-gray">Posted</dt><dd>{ago(item.created_at)}</dd>
           </dl>
           <div className="mt-6">

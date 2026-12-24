@@ -30,7 +30,7 @@ export function ScrollTop() {
   useEffect(() => {
     const page = pages[pathname];
     if (page) describe({ ...page, path: pathname, hide: page.private });
-    else if (!/^\/item\/[^/]+$/.test(pathname)) describe({ title: pathname.startsWith("/messages/") ? "Chat | Trenston" : "Trenston", hide: true });
+    else if (!/^\/(item|person)\/[^/]+$/.test(pathname)) describe({ title: pathname.startsWith("/messages/") ? "Chat | Trenston" : "Trenston", hide: true });
     const spot = hash && document.getElementById(hash.slice(1));
     const y = how === "POP" ? spots.get(key) : undefined;
     if (y !== undefined) window.scrollTo(0, y); else if (spot) spot.scrollIntoView(); else window.scrollTo(0, 0);
@@ -95,7 +95,7 @@ function Footer() {
   const inside = useSession().status === "in";
   const { pathname } = useLocation();
   // Inside the app on a phone, only the account page carries the footer, as an app would.
-  const phone = !inside ? "" : pathname === "/account" ? "pb-16 sm:pb-0" : "hidden sm:block";
+  const phone = pathname.startsWith("/messages") ? "hidden" : !inside ? "" : pathname === "/account" ? "pb-16 sm:pb-0" : "hidden sm:block";
   return (
     <footer className={`on-navy bg-ink text-white ${phone}`}>
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr]">

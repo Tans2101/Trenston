@@ -8,7 +8,8 @@ import Browse from "@/pages/Browse";
 import Give from "@/pages/Give";
 import Help from "@/pages/Help";
 import Item from "@/pages/Item";
-import Messages, { Conversation } from "@/pages/Messages";
+import Messages from "@/pages/Messages";
+import Person from "@/pages/Person";
 import { Privacy, Safety, Terms } from "@/pages/Policies";
 import SignInPage from "@/pages/SignIn";
 import Wanted from "@/pages/Wanted";
@@ -26,6 +27,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Browse />} />
           <Route path="item/:id" element={<Item />} />
+          <Route path="person/:id" element={<Person />} />
           <Route path="wanted" element={<Wanted />} />
           <Route path="about" element={<About />} />
           <Route path="help" element={<Help />} />
@@ -45,7 +47,7 @@ export default function App() {
             <Route path="give" element={<Give />} />
             <Route path="item/:id/edit" element={<Give />} />
             <Route path="messages" element={<Messages />} />
-            <Route path="messages/:id" element={<Conversation />} />
+            <Route path="messages/:id" element={<Messages />} />
           </Route>
           <Route path="app/*" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />

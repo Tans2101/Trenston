@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Page } from "@/components/ui";
 
-const UPDATED = "24 December 2026";
+const UPDATED = "25 December 2026";
 /** The person legally responsible for the site. Also named on the About page. */
 const OPERATOR = "Stuti Dhawan";
 
@@ -96,7 +96,7 @@ export const Privacy = () => (
       <p>We don't sell your information, show ads, or use your posts and messages for advertising.</p>
     </Part>
     <Part title="Who sees it" items={[
-      "Anyone: your items and wanted posts, your first name and last initial, your city, a rough distance, how many items you've given and when you joined.",
+      "Anyone, including on your public page: your items and wanted posts, your first name and last initial, your city, a rough distance, how many items you've given and when you joined.",
       "A giver you message: also how many items you've received and any missed pickups.",
       "Someone you chat with: the messages and pickup details in that chat.",
       "Contact details on an item: only the person you pick, or any signed-in member if you choose that.",

@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding: 5.5rem 0; }
   body { @apply bg-white font-sans text-ink antialiased; }
   h1, h2 { @apply font-semibold tracking-[-0.028em]; text-wrap: balance; }
   :focus-visible { outline: 3px solid #0B2A5B; outline-offset: 2px; }

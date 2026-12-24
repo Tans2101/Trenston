@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { errorText } from "./api";
-import { ago, count, distance, safeNext } from "./format";
+import { ago, count, dayName, distance, safeNext } from "./format";
 
 test("relative times", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -18,4 +18,8 @@ test("server errors become plain sentences", () => {
 });
 test("distance falls back to the city", () => {
   expect([distance({ km: 1 }), distance({ km: 7 }), distance({ area: "Taguig, Philippines" })]).toEqual(["Within 1 km", "7 km away", "Taguig"]);
+});
+test("chat days", () => {
+  const now = new Date(2026, 11, 25, 0, 10);
+  expect([dayName(new Date(2026, 11, 25, 0, 1), now), dayName(new Date(2026, 11, 24, 23, 59), now)]).toEqual(["Today", "Yesterday"]);
 });

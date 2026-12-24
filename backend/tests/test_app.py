@@ -456,3 +456,30 @@ def test_item_sitemap_lists_only_what_is_up(town):
     ana.post(f"/listings/{gone['id']}/gone", {}, 200)
     xml = town.client.get("/api/v1/items.xml").text
     assert up["id"] in xml and gone["id"] not in xml and ana.id not in xml
+
+
+def test_public_page_and_what_it_leaves_out(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    item, held = ana.give(contact="0917 123 4567"), ana.give("Kitchen knife")
+    page = town.client.get(f"/api/v1/people/{ana.id}").json()
+    assert page["name"] == "Ana" and page["area"] == "Taguig, Philippines" and [i["id"] for i in page["items"]] == [item["id"]]
+    seen = str([page, ben.get("/listings"), ben.get(f"/listings/{item['id']}"), ben.get("/wanted")])
+    assert not any(x in seen for x in ("received", "missed", "example.com", "0917", held["id"]))
+    r = ask(ben, item)["id"]
+    assert "received" in ana.get(f"/requests/{r}")["person"] and "received" not in ben.get(f"/requests/{r}")["person"]
+    ben.post(f"/blocks/{ana.id}", expect=200)
+    ben.get(f"/people/{ana.id}", 404)
+    town.boss.post(f"/admin/users/{ana.id}/ban", expect=200)
+    assert town.client.get(f"/api/v1/people/{ana.id}").status_code == 404
+
+
+def test_inbox_preview_and_your_listings(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    item = ana.give()
+    r = ask(ben, item)["id"]
+    ana.post(f"/requests/{r}/messages", {"message": "Sure " + "x" * 300}, 201)
+    row = ben.get("/requests")[0]
+    assert row["last"]["body"].startswith("Sure") and len(row["last"]["body"]) == 120 and not row["last"]["mine"]
+    assert ana.get("/listings/mine")[0]["waiting"] == 1 and ana.get("/listings/mine")[0]["picked"] is None
+    ana.post(f"/requests/{r}/accept", expect=200)
+    assert ana.get("/listings/mine")[0]["picked"]["name"] == "Ben"

@@ -204,13 +204,18 @@ async def people(ids) -> dict[str, dict]:
                 "missed": missed.get(i, 0), "since": (known.get(i) or {}).get("created_at")} for i in ids}
 
 
+def public(person: Optional[dict]) -> Optional[dict]:
+    """What anyone may see. Received and missed counts are only for a giver deciding who to pick."""
+    return person and {k: person[k] for k in ("id", "name", "given", "since")}
+
+
 def listing_out(row: dict, who: dict[str, dict], spot: Optional[dict] = None) -> dict:
     out = {
         "id": row["_id"], "title": row["title"], "description": row["description"], "category": row["category"],
         "condition": row["condition"], "area": row["place"]["name"], "status": row["status"],
         "photos": [photos.url(k) for k in row["photos"]], "thumb": photos.url(photos.small(row["photos"][0])) if row["photos"] else None,
         "created_at": row["created_at"],
-        "expires_at": row["expires_at"], "giver": who.get(row["giver_id"]),
+        "expires_at": row["expires_at"], "giver": public(who.get(row["giver_id"])),
         # Whether there is a contact, never the contact itself. That has its own route.
         "contact_for": row.get("contact_for") if row.get("contact") else None,
     }
@@ -346,7 +351,7 @@ async def me(user: dict = Depends(signed_in)):
     return {
         "id": uid, "name": user.get("name") or "", "shown_as": short_name(user), "email": user.get("email"),
         "email_updates": user.get("email_updates", True), "activity_emails": config.ACTIVITY_EMAILS, "is_admin": is_admin(user),
-        "ready": has_agreed(user), "returning": bool(user.get("agreed_at")), "place": user.get("place"),
+        "since": user.get("created_at"), "ready": has_agreed(user), "returning": bool(user.get("agreed_at")), "place": user.get("place"),
         # News about a conversation already shows as an unread conversation.
         "updates": await db.updates.count_documents({"user_id": uid, "read": False, "path": {"$not": re.compile("^/messages/")}}),
         "unread": sum(1 for r in unread if uid in (r.get("unread") or [])),
@@ -520,7 +525,26 @@ async def my_listings(user: dict = Depends(member)):
         {"$group": {"_id": "$listing_id", "n": {"$sum": 1}}}]).to_list(None)
     counts = {w["_id"]: w["n"] for w in waiting}
     who = await people([user["_id"]])
-    return [{**listing_out(r, who), "waiting": counts.get(r["_id"], 0)} for r in rows]
+    picked = {r["listing_id"]: r for r in await db.requests.find({"giver_id": user["_id"], "status": "accepted"}).to_list(200)}
+    names = await people([r["requester_id"] for r in picked.values()])
+
+    def chosen(listing_id: str) -> Optional[dict]:
+        r = picked.get(listing_id)
+        return r and {"request_id": r["_id"], "name": names[r["requester_id"]]["name"], "pickup_at": r.get("pickup_at")}
+    return [{**listing_out(r, who), "waiting": counts.get(r["_id"], 0), "picked": chosen(r["_id"]), "gone_at": r.get("collected_at")} for r in rows]
+
+
+@api.get("/people/{person_id}")
+async def profile(person_id: str, user: dict = Depends(visitor)):
+    """A member's public page: who they are here, and what they're giving away now."""
+    row = await db.users.find_one({"_id": person_id})
+    uid = user["_id"]
+    if not row or not row.get("agreed_at") or row.get("banned") or (uid and person_id in await hidden_from(uid)):
+        raise HTTPException(404, "This person isn't here any more.")
+    who = await people([person_id])
+    items = await db.listings.find({"giver_id": person_id, "status": {"$in": list(OPEN)}, "expires_at": {"$gt": now()}}).sort("created_at", -1).to_list(60)
+    return {**public(who[person_id]), "area": (row.get("place") or {}).get("name", ""), "me": person_id == uid,
+            "items": [listing_out(i, who) for i in items]}
 
 
 async def read_photos(files: list[UploadFile]) -> list[bytes]:
@@ -768,7 +792,7 @@ class WantedIn(BaseModel):
 
 def wanted_out(r: dict, who: dict, uid: str, spot: Optional[dict] = None) -> dict:
     out = {"id": r["_id"], "title": r["title"], "note": r["note"], "category": r["category"], "area": r["place"]["name"],
-           "status": r["status"], "created_at": r["created_at"], "person": who.get(r["user_id"]), "mine": r["user_id"] == uid}
+           "status": r["status"], "created_at": r["created_at"], "person": public(who.get(r["user_id"])), "mine": r["user_id"] == uid}
     if spot:
         out["km"] = max(1, round(places.km(spot["lat"], spot["lng"], r["place"]["lat"], r["place"]["lng"])))
     return out
@@ -918,7 +942,7 @@ async def ask_for_item(listing_id: str, body: Words, user: dict = Depends(member
 async def request_out(req: dict, uid: str, listing: Optional[dict], who: dict) -> dict:
     other = req["requester_id"] if uid == req["giver_id"] else req["giver_id"]
     return {"id": req["_id"], "status": req["status"], "i_am": "giver" if uid == req["giver_id"] else "requester",
-            "person": who.get(other), "unread": uid in (req.get("unread") or []), "updated_at": req["updated_at"],
+            "person": who.get(other) if uid == req["giver_id"] else public(who.get(other)), "unread": uid in (req.get("unread") or []), "updated_at": req["updated_at"],
             "pickup": {"at": req["pickup_at"], "where": req["pickup_where"], "mine": req.get("pickup_by") == uid} if req.get("pickup_at") else None,
             "listing": listing and {"id": listing["_id"], "title": listing["title"], "status": listing["status"],
                                     "area": listing["place"]["name"],
@@ -939,7 +963,14 @@ async def conversations(user: dict = Depends(member)):
     rows = await db.requests.find({"$or": [{"giver_id": uid}, {"requester_id": uid}]}).sort("updated_at", -1).to_list(100)
     items = {x["_id"]: x for x in await db.listings.find({"_id": {"$in": [r["listing_id"] for r in rows]}}).to_list(100)}
     who = await people([i for r in rows for i in (r["giver_id"], r["requester_id"])])
-    return [await request_out(r, uid, items.get(r["listing_id"]), who) for r in rows]
+    last = {m["_id"]: m async for m in db.messages.aggregate([
+        {"$match": {"request_id": {"$in": [r["_id"] for r in rows]}}}, {"$sort": {"created_at": -1}},
+        {"$group": {"_id": "$request_id", "body": {"$first": "$body"}, "sender_id": {"$first": "$sender_id"}}}])}
+
+    def preview(r: dict) -> Optional[dict]:
+        m = last.get(r["_id"])
+        return m and {"body": m["body"][:120], "mine": m["sender_id"] == uid}
+    return [{**await request_out(r, uid, items.get(r["listing_id"]), who), "last": preview(r)} for r in rows]
 
 
 @api.get("/requests/{request_id}")
@@ -1161,7 +1192,7 @@ async def unblock(other_id: str, user: dict = Depends(member)):
 @api.get("/blocks")
 async def my_blocks(user: dict = Depends(member)):
     rows = await db.blocks.find({"blocker_id": user["_id"]}).to_list(500)
-    return list((await people([r["blocked_id"] for r in rows])).values())
+    return [public(p) for p in (await people([r["blocked_id"] for r in rows])).values()]
 
 
 # ---------------------------------------------------------------- admin

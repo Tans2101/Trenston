@@ -19,6 +19,16 @@ export const pickupTime = (iso) => new Date(iso).toLocaleString(undefined, { wee
 
 export const monthYear = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 
+/** "Today", "Yesterday" or "Mon, 3 Jan", for the line between days in a chat. */
+export function dayName(iso, now = new Date()) {
+  const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(now) - start(new Date(iso))) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+export const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
 /** The value a datetime-local field wants, in the person's own time zone. */
 export function localInput(date) {
   const d = new Date(date);
