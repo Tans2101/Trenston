@@ -21,7 +21,7 @@ export default function About() {
 
       <h2 className="mt-14 text-2xl">Who's behind it</h2>
       <dl className="mt-4 divide-y divide-line border-y border-line">
-        {[["Founder", <>Tansher Dhawan, <Out href="https://www.linkedin.com/in/tansherdhawan/">LinkedIn</Out></>], ["Based in", "BGC, Taguig, Philippines"], ["Write to us", <a className="link" href="mailto:contact@trenston.com">contact@trenston.com</a>]]
+        {[["Founder", <>Tansher Dhawan, <Out href="https://www.linkedin.com/in/tansherdhawan/">LinkedIn</Out></>], ["Based in", "BGC, Taguig, Philippines"], ["Write to us", <a className="link" href="mailto:tansherdhawan@gmail.com">tansherdhawan@gmail.com</a>]]
           .map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-4 py-3.5"><dt className="text-gray">{k}</dt><dd>{v}</dd></div>)}
       </dl>
       <div className="mt-10 flex flex-wrap gap-3">

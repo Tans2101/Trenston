@@ -102,7 +102,7 @@ function Footer() {
         <div>
           <Logo src={markWhite} />
           <p className="mt-5 text-2xl font-medium tracking-[-0.02em]">Pass it on.</p>
-          <a className={`${foot} mt-4`} href="mailto:contact@trenston.com">contact@trenston.com</a>
+          <a className={`${foot} mt-4`} href="mailto:tansherdhawan@gmail.com">tansherdhawan@gmail.com</a>
         </div>
         {Object.entries(LINKS).map(([title, links]) => (
           <nav key={title} aria-label={title}><p className="text-sm font-semibold">{title}</p>

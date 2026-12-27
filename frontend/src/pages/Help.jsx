@@ -41,7 +41,7 @@ export default function Help() {
       <h1 className="text-3xl sm:text-4xl">How it works</h1>
       <p className="mt-4 text-lg leading-relaxed text-gray">Someone offers a thing they no longer use. People who need it say how it would help. The giver chooses, they agree on a time and a place, and it's passed on.</p>
       <div className="mt-10"><Questions items={QA} /></div>
-      <p className="mt-8 text-gray">For meeting up, what can't be listed and how to report something, see <Link className="link" to="/safety">Safety and rules</Link>. For anything else, write to <a className="link" href="mailto:contact@trenston.com">contact@trenston.com</a>.</p>
+      <p className="mt-8 text-gray">For meeting up, what can't be listed and how to report something, see <Link className="link" to="/safety">Safety and rules</Link>. For anything else, write to <a className="link" href="mailto:tansherdhawan@gmail.com">tansherdhawan@gmail.com</a>.</p>
       <p className="mt-10 text-sm text-gray">City data from <a className="link" href="https://www.geonames.org/">GeoNames</a>, CC BY 4.0.</p>
     </Page>
   );

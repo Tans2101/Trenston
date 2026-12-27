@@ -18,7 +18,7 @@ const Part = ({ id, title, items, children }) => (
     {items && <ul className="mt-3 list-disc space-y-1.5 pl-5 marker:text-gray">{items.map((i) => <li key={i}>{i}</li>)}</ul>}
   </section>
 );
-const Mail = () => <a className="link" href="mailto:contact@trenston.com">contact@trenston.com</a>;
+const Mail = () => <a className="link" href="mailto:tansherdhawan@gmail.com">tansherdhawan@gmail.com</a>;
 
 export const Safety = () => (
   <Doc title="Safety and rules" intro="Most handovers are two neighbours and a lamp. This page covers the rest.">
