@@ -11,7 +11,8 @@ export default function Welcome() {
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
   const { me, refresh } = useSession();
-  const { place, setPlace } = usePlace();
+  const { place: looking } = usePlace();
+  const [place, setPlace] = useState(me.place || looking);
   const navigate = useNavigate();
   const act = useAction();
   const [form, setForm] = useState({ name: me.name, allowed: false, rules: false });

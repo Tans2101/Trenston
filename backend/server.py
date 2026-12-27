@@ -105,10 +105,10 @@ async def limit(user_id: str, action: str, most: int, hours: int = 24) -> None:
         raise HTTPException(429, "That's a lot in a short time. Please try again later.")
 
 
-async def _send_email(to: str, subject: str, line: str, path: str) -> None:
+async def _send_email(to: str, subject: str, line: str, path: str, optional: bool = False) -> None:
     link = config.APP_URL + path
     body = (f"<p>{html.escape(line)}</p><p><a href=\"{html.escape(link)}\">Open it on Trenston</a></p>"
-            + ("<p style=\"color:#555\">You can turn these emails off on your account page.</p>" if config.ACTIVITY_EMAILS else ""))
+            + (f"<p style=\"color:#555\">Don't want these? <a href=\"{html.escape(config.APP_URL)}/account?show=settings\">Turn them off in your settings</a>.</p>" if optional or config.ACTIVITY_EMAILS else ""))
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post("https://api.resend.com/emails", json={
@@ -960,7 +960,7 @@ async def ask_for_item(listing_id: str, body: Words, user: dict = Depends(member
     old = await db.requests.find_one({"listing_id": listing_id, "requester_id": uid})
     if old and old["status"] not in ("withdrawn", "released", "closed"):
         raise HTTPException(409, "You've already asked for this item.")
-    fresh = {"message": body.message, "status": "pending", "unread": [row["giver_id"]], "updated_at": now(), "created_at": now()}
+    fresh = {"message": body.message, "status": "pending", "unread": [row["giver_id"]], "emailed": [], "updated_at": now(), "created_at": now()}
     if old:
         # Start clean: nothing about an earlier pickup carries over.
         stale = {k: "" for k in ("pickup_at", "pickup_where", "pickup_by", "reminded", "asked_done", "asked_stale", "asked_giver")}
@@ -1015,7 +1015,7 @@ async def conversations(user: dict = Depends(member)):
 async def conversation(request_id: str, user: dict = Depends(member)):
     uid = user["_id"]
     req = await my_request(request_id, user)
-    await db.requests.update_one({"_id": request_id}, {"$pull": {"unread": uid}})
+    await db.requests.update_one({"_id": request_id}, {"$pull": {"unread": uid, "emailed": uid}})
     await db.updates.update_many({"user_id": uid, "path": f"/messages/{request_id}", "read": False}, {"$set": {"read": True}})
     listing = await db.listings.find_one({"_id": req["listing_id"]})
     who = await people([req["giver_id"], req["requester_id"]])
@@ -1407,14 +1407,43 @@ async def run_nudges() -> None:
         await drop_photos(r["target_id"], [k for k in (r.get("snapshot") or {}).get("photos", []) if k not in ((item or {}).get("photos") or [])])
 
 
+async def email_unread() -> None:
+    """One email when messages have waited a while, and no more about that chat until it's been opened."""
+    if config.ACTIVITY_EMAILS or not (config.RESEND_API_KEY and config.SENDER_EMAIL):
+        return
+    t, waiting = now(), {}
+    async for r in db.requests.find({"status": {"$in": list(LIVE)}, "unread.0": {"$exists": True}, "updated_at": {"$gt": t - timedelta(days=3)}}):
+        for uid in r["unread"]:
+            if uid in (r.get("emailed") or []):
+                continue
+            # Only real messages. A pickup change also marks a chat unread, and has its own update.
+            msg = await db.messages.find_one({"request_id": r["_id"], "sender_id": {"$ne": uid}}, sort=[("created_at", -1)])
+            if not msg or not t - timedelta(days=3) < msg["created_at"] < t - timedelta(minutes=config.UNREAD_EMAIL_AFTER):
+                continue
+            user = await db.users.find_one({"_id": uid})
+            if not user or user.get("banned") or not user.get("email") or not user.get("email_verified") or not user.get("email_updates", True):
+                continue
+            # Claim it first, and only if it's still unread, so it's sent once.
+            mine = await db.requests.update_one({"_id": r["_id"], "unread": uid, "emailed": {"$ne": uid}}, {"$addToSet": {"emailed": uid}})
+            if mine.modified_count:
+                waiting.setdefault(uid, (user["email"], []))[1].append((r["_id"], msg["sender_id"]))
+    who = await people(list({sender for _, chats in waiting.values() for _, sender in chats}))
+    for email, chats in waiting.values():
+        one = len(chats) == 1
+        line = (f"{who[chats[0][1]]['name']} sent you a message on Trenston" if one and chats[0][1] in who
+                else "You have a new message on Trenston" if one else f"You have unread messages in {len(chats)} chats on Trenston")
+        await _send_email(email, line, line + ".", f"/messages/{chats[0][0]}" if one else "/messages", optional=True)
+
+
 async def nudge_forever() -> None:
     while True:
-        try:
-            await run_nudges()
-        except Exception:
-            log.exception("nudges failed")
+        for job in (run_nudges, email_unread):
+            try:
+                await job()
+            except Exception:
+                log.exception("%s failed", job.__name__)
         await stay_awake()
-        await asyncio.sleep(600)
+        await asyncio.sleep(300)
 
 
 async def stay_awake() -> None:

@@ -1,11 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { useSession } from "@/lib/session";
 
-/** Where this person is looking. Kept in the browser for visitors and on the account for members. */
+/** Where this person is looking. Everywhere, unless they choose an area. Kept in the browser. */
 const Place = createContext(null);
 export const usePlace = () => useContext(Place);
-const KEY = "place.v1";
+const KEY = "place.v2";
 
 function read() {
   try {
@@ -16,7 +15,6 @@ function read() {
 }
 
 export function PlaceProvider({ children }) {
-  const { status, me } = useSession();
   const [place, set] = useState(() => { const p = read(); return p === "everywhere" ? null : p; });
   const [radius, setR] = useState(() => { try { return Number(localStorage.getItem("radius.v1")) || 10; } catch { return 10; } });
 
@@ -25,10 +23,6 @@ export function PlaceProvider({ children }) {
     try { localStorage.setItem(KEY, JSON.stringify(p || "everywhere")); } catch { /* private window */ }
   }, []);
   const setRadius = useCallback((r) => { setR(r); try { localStorage.setItem("radius.v1", r); } catch { /* private window */ } }, []);
-
-  // A member on a new device starts from the place saved on their account.
-  const saved = status === "in" ? me.place : null;
-  useEffect(() => { if (saved && !read()) setPlace(saved); }, [saved, setPlace]);
 
   const value = useMemo(() => ({
     place, radius, setPlace, setRadius,

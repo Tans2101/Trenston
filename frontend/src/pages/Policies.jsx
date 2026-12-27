@@ -84,7 +84,7 @@ export const Privacy = () => (
     <Part title="Why we use it" items={[
       "To run your account and connect people giving things with people who want them. This is needed to provide the service you signed up for.",
       "To show your location or contact details to others. We do this because you chose to add them.",
-      "To send important emails, such as sign-in codes and changes to these terms. We don't email you about messages or requests, or send marketing.",
+      "To send important emails, such as sign-in codes and changes to these terms. We also email you when a message has been waiting, which you can turn off. We don't send marketing.",
       "To keep the site safe, look into reports and stop misuse. This is in our interest and in every member's.",
       "To meet legal duties, such as answering a lawful request from the authorities.",
     ]}>

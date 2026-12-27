@@ -42,7 +42,7 @@ export function Needs({ query }) {
               {w.note && <p className="mt-1.5 line-clamp-3 break-words text-[0.9375rem] leading-relaxed text-gray">{w.note}</p>}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
                 <span className="text-sm text-gray">{distance(w)}</span>
-                {!w.mine && <Link to={`/give?wanted=${w.id}`} className="btn btn-line min-h-[40px] px-3.5 py-1.5 text-sm">I can give one</Link>}
+                {w.mine ? <Link to="/account?show=asked" className="btn btn-line min-h-[40px] px-3.5 py-1.5 text-sm">Manage</Link> : <Link to={`/give?wanted=${w.id}`} className="btn btn-line min-h-[40px] px-3.5 py-1.5 text-sm">I can give one</Link>}
               </div>
             </li>
           ))}

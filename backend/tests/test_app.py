@@ -514,3 +514,46 @@ def test_happy_for_it_to_be_donated(town):
     assert ana.get(f"/listings/{yes['id']}")["donate"] is True    # left out means unchanged
     ana.call("PUT", f"/listings/{yes['id']}", 200, json={**same, "donate": False})
     assert town.boss.get("/admin/queue")["donate"] == []
+
+
+def test_email_about_unread_messages(town, monkeypatch):
+    sent = []
+
+    async def fake(to, subject, line, path, optional=False):
+        sent.append((to, subject, path, optional))
+    monkeypatch.setattr(server, "_send_email", fake)
+    monkeypatch.setattr(config, "RESEND_API_KEY", "k")
+    monkeypatch.setattr(config, "SENDER_EMAIL", "hi@example.com")
+    go = lambda: town.client.portal.call(server.email_unread)
+    ana, ben, cai = town.person("ana"), town.person("ben"), town.person("cai")
+    lamp = ana.give()
+    chat = ben.post(f"/listings/{lamp['id']}/requests", {"message": "Hi, I'd love this"}, 201)["id"]
+    go(); assert sent == []                                   # too soon: they may be about to read it
+    monkeypatch.setattr(config, "UNREAD_EMAIL_AFTER", -1)
+    go(); go()
+    assert sent == [("ana@example.com", "Ben sent you a message on Trenston", f"/messages/{chat}", True)]     # once, and never what it says
+    ben.post(f"/requests/{chat}/messages", {"message": "Still there?"}, 201)
+    go(); assert len(sent) == 1                               # no second email until the chat has been opened
+    ana.get(f"/requests/{chat}")
+    ana.post(f"/requests/{chat}/messages", {"message": "Sure"}, 201); ben.get(f"/requests/{chat}")
+    go(); assert len(sent) == 1
+    ben.post(f"/requests/{chat}/messages", {"message": "Thanks"}, 201)
+    cai.post(f"/listings/{lamp['id']}/requests", {"message": "Me too please"}, 201)
+    go(); assert sent[1:] == [("ana@example.com", "You have unread messages in 2 chats on Trenston", "/messages", True)]
+    ana.call("PATCH", "/me", 200, json={"email_updates": False})
+    ana.get(f"/requests/{chat}")
+    ben.post(f"/requests/{chat}/messages", {"message": "One more"}, 201)
+    go(); assert len(sent) == 2                               # turned off
+
+
+def test_deleting_my_request(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    w = ben.post("/wanted", {"title": "School bag", "category": "Books and school", "lat": TAGUIG[0], "lng": TAGUIG[1]}, 201)
+    assert [x["id"] for x in ben.get("/wanted/mine")] == [w["id"]]
+    ana.call("DELETE", f"/wanted/{w['id']}", 404)
+    ben.call("DELETE", f"/wanted/{w['id']}", 200)
+    assert ben.get("/wanted/mine") == [] and ana.get("/wanted")["items"] == []
+    w = ben.post("/wanted", {"title": "School bag", "category": "Books and school", "lat": TAGUIG[0], "lng": TAGUIG[1]}, 201)
+    ana.post(f"/admin/posts/wanted/{w['id']}/remove", expect=404)
+    town.boss.post(f"/admin/posts/wanted/{w['id']}/remove", expect=200)
+    assert ana.get("/wanted")["items"] == []

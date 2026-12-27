@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import PlacePicker from "@/components/PlacePicker";
 import ReportDialog from "@/components/ReportDialog";
-import { Dialog, Empty, Loading, Page, Problem, useAction } from "@/components/ui";
+import { Confirm, Dialog, Empty, Loading, Page, Problem, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, distance } from "@/lib/format";
 import { usePlace } from "@/lib/place";
@@ -38,6 +38,7 @@ export default function Wanted() {
   const [extra, setExtra] = useState({ items: [], more: null });
   const [notice, setNotice] = useState("");
   const [reporting, setReporting] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const act = useAction();
   const start = params.get("new");
   const open = start !== null && status === "in" && me.ready;
@@ -64,9 +65,10 @@ export default function Wanted() {
                 <h2 className="break-words text-lg">{w.title}</h2>
                 {w.note && <p className="mt-1 whitespace-pre-wrap break-words">{w.note}</p>}
                 <p className="mt-1 text-sm text-gray">{w.mine ? "You" : w.person.name}, {distance(w)}, {ago(w.created_at)}
-                  {!w.mine && status === "in" && me.ready && <button type="button" className="link ml-3 py-1" onClick={() => setReporting(w.id)}>Report</button>}</p>
+                  {!w.mine && status === "in" && me.ready && <button type="button" className="link ml-3 py-1" onClick={() => setReporting(w.id)}>Report</button>}
+                  {!w.mine && status === "in" && me.is_admin && <button type="button" className="link ml-3 py-1" onClick={() => setDeleting(w)}>Remove</button>}</p>
               </div>
-              {w.mine ? <button type="button" className="btn btn-line shrink-0" disabled={act.busy} onClick={() => act.run(async () => { await api(`/wanted/${w.id}`, { method: "DELETE" }); await reload(); })}>I found one</button>
+              {w.mine ? <button type="button" className="btn btn-line shrink-0" onClick={() => setDeleting(w)}>Delete</button>
                 : <Link className="btn btn-line shrink-0" to={`/give?wanted=${w.id}`}>I can give one</Link>}
             </li>
           ))}
@@ -76,6 +78,10 @@ export default function Wanted() {
       <Dialog open={open} onClose={() => setParams({})} title="What would help you?">
         <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "It's up. Check your inbox for replies."); await reload(); }} />
       </Dialog>
+      <Confirm open={!!deleting} onClose={() => setDeleting(null)} title={deleting?.mine === false ? "Remove this request?" : "Delete this request?"} action={deleting?.mine === false ? "Remove" : "Delete"} danger
+        onConfirm={async () => { await (deleting.mine ? api(`/wanted/${deleting.id}`, { method: "DELETE" }) : api(`/admin/posts/wanted/${deleting.id}/remove`, { method: "POST" })); await reload(); }}>
+        {deleting?.mine === false ? "It comes down for everyone, and they're told it broke the rules." : "It comes down straight away. You can always ask again."}
+      </Confirm>
       <ReportDialog open={!!reporting} onClose={() => setReporting(null)} kind="wanted" targetId={reporting} />
     </Page>
   );

@@ -8,7 +8,6 @@ import { Confirm, Dialog, Empty, Loading, Page, Problem, Tag, useAction } from "
 import { api } from "@/lib/api";
 import { ago, count, ITEM_LABEL, monthYear, pickupTime } from "@/lib/format";
 import { saveFile } from "@/lib/file";
-import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
@@ -101,9 +100,31 @@ function Saved() {
   return <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5">{data.map((i) => <ItemCard key={i.id} item={i} />)}</div>;
 }
 
+/** What this person has asked for, including anything still being checked. */
+function Asked() {
+  const { data, error, reload } = useLoad("/wanted/mine");
+  const [deleting, setDeleting] = useState(null);
+  if (!data) return error ? <Problem error={error} retry={reload} /> : <Loading />;
+  if (!data.length) return <Empty title="You haven't asked for anything"><p>Need something? Say what it is, and people nearby can offer you one.</p><Link to="/wanted?new=" className="btn mt-5">Ask for something</Link></Empty>;
+  return (
+    <>
+      <ul className="divide-y divide-line border-y border-line">
+        {data.map((w) => (
+          <li key={w.id} className="flex items-start justify-between gap-4 py-4">
+            <div className="min-w-0"><h2 className="break-words text-lg">{w.title}</h2>{w.note && <p className="break-words text-gray">{w.note}</p>}
+              <p className="mt-1 text-sm text-gray">{w.status === "in_review" ? "Being checked" : w.area.split(",")[0]}, {ago(w.created_at)}</p></div>
+            <button type="button" className="btn btn-line shrink-0" aria-label={`Delete ${w.title}`} onClick={() => setDeleting(w)}>Delete</button>
+          </li>
+        ))}
+      </ul>
+      <Link to="/wanted?new=" className="btn mt-6">Ask for something</Link>
+      <Confirm open={!!deleting} onClose={() => setDeleting(null)} title="Delete this request?" action="Delete" danger onConfirm={async () => { await api(`/wanted/${deleting.id}`, { method: "DELETE" }); await reload(); }}>It comes down straight away. You can always ask again.</Confirm>
+    </>
+  );
+}
+
 function Settings() {
   const { me, refresh, signOut } = useSession();
-  const { setPlace } = usePlace();
   const { data: blocks, reload: reloadBlocks } = useLoad("/blocks");
   const { data: alerts, reload: reloadAlerts } = useLoad("/alerts");
   const [name, setName] = useState(me.name);
@@ -116,11 +137,9 @@ function Settings() {
           <label className="label" htmlFor="name">Your name</label>
           <div className="flex gap-3"><input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /><button className="btn btn-line" type="submit" disabled={save.busy || name === me.name}>Save</button></div>
         </form>
-        <div className="mt-6"><PlacePicker value={me.place} label="Your location" onChange={(place) => { setPlace(place); patch({ place }); }} /></div>
-        {me.activity_emails ? (
+        <div className="mt-6"><PlacePicker value={me.place} label="Your location" onChange={(place) => patch({ place })} /></div>
           <label className="mt-6 flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-navy" checked={me.email_updates} onChange={(e) => patch({ email_updates: e.target.checked })} />
-            <span>Email me about requests, messages and pickups<span className="block text-sm text-gray">{me.email}</span></span></label>
-        ) : <p className="mt-6"><span className="label">Your email</span>{me.email}</p>}
+            <span>{me.activity_emails ? "Email me about requests, messages and pickups" : "Email me when I have unread messages"}<span className="block text-sm text-gray">{me.email}</span></span></label>
         <div className="mt-4"><Problem error={save.error} /></div>
         {!!alerts?.length && (
           <div className="mt-8"><h3 className="font-semibold">Your alerts</h3>
@@ -163,9 +182,9 @@ export default function Account() {
         </dl>
       </header>
       <nav aria-label="Your account" className="mt-8 flex gap-7 border-b border-line">
-        {[["", "Your listings"], ["saved", "Saved"], ["settings", "Settings"]].map(([key, name]) => { const on = (show || "") === key; return <Link key={key} to={`/account${key && `?show=${key}`}`} replace className={tab(on)} aria-current={on ? "page" : undefined}>{name}</Link>; })}
+        {[["", "Giving"], ["asked", "Asked for"], ["saved", "Saved"], ["settings", "Settings"]].map(([key, name]) => { const on = (show || "") === key; return <Link key={key} to={`/account${key && `?show=${key}`}`} replace className={tab(on)} aria-current={on ? "page" : undefined}>{name}</Link>; })}
       </nav>
-      <div className="mt-6">{show === "settings" ? <Settings /> : show === "saved" ? <Saved /> : <Listings items={items} error={error} reload={reload} />}</div>
+      <div className="mt-6">{show === "settings" ? <Settings /> : show === "saved" ? <Saved /> : show === "asked" ? <Asked /> : <Listings items={items} error={error} reload={reload} />}</div>
     </Page>
   );
 }

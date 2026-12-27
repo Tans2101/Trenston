@@ -20,6 +20,7 @@ const QA = [
   ["Is everything really free?", "Yes. Nothing here is bought, sold or swapped, and we don't take anything from anyone."],
   ["Who is it for?", "Anyone 18 or older in the Philippines. You don't have to prove you need something. Take what you'll use, and leave the rest for someone else."],
   ["How do I ask for something?", "Go to Needed and choose \"Ask for something\". Say what it is and, if you like, how it would help. People nearby will see it, and you'll hear from us in your inbox when someone offers one."],
+  ["How do I delete something I asked for?", "Open You, then Asked for, and choose Delete. You'll also see Delete next to your own requests on the Needed page."],
   ["What should I give?", "Anything you'd hand to a friend. It doesn't have to be new, but it should work, or you should say what's wrong with it."],
   ["What does \"happy for this to be donated\" mean?", "If nobody nearby takes your item, Trenston may message you about passing it to someone who needs it. Nothing happens unless you say yes, and you can untick it at any time."],
   ["How do I get picked?", "Tell the giver how it would help you and when you can collect it. Givers can see how many items you've given and received, and whether you've missed a pickup."],
@@ -29,7 +30,7 @@ const QA = [
   ["Why is my item being checked?", "Some words are held until a person looks at them, because they may be something that isn't allowed. There'll be an update in your inbox when it's done."],
   ["What if they don't turn up?", "After the agreed time, open the chat and choose \"Plans fell through\". You can say they didn't come. The item goes back up for others."],
   ["Can I use it if I'm under 18?", "Not with your own account. A parent or another adult can list and collect things for you."],
-  ["How do I know if someone messaged me?", "Your inbox shows a number when there's something new. We don't send emails about messages, so have a look now and then."],
+  ["How do I know if someone messaged me?", "Your inbox shows a number when there's something new. If a message waits about 10 minutes, we email you once. You can turn that off in your settings."],
   ["What does Save do?", "It keeps an item on your account page so you can find it again. The giver isn't told, and it doesn't reserve the item. Message them if you want it."],
   ["How long does an item stay up?", "30 days. Your inbox tells you before it comes down, and you can renew it."],
 ];
