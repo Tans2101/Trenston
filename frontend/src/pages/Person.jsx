@@ -27,7 +27,7 @@ export default function Person() {
       <h2 className="mt-9 text-2xl">{p.items.length ? "Giving away now" : "Nothing up right now"}</h2>
       {p.items.length ? (
         <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5">{p.items.map((i) => <ItemCard key={i.id} item={i} />)}</div>
-      ) : <div className="mt-6"><Empty title="Check back later"><p>In the meantime, plenty of other people are clearing out.</p><Link to="/" className="btn mt-5">See what's free</Link></Empty></div>}
+      ) : <div className="mt-6"><Empty title="Check back later"><p>In the meantime, see what others are giving.</p><Link to="/" className="btn mt-5">See what's offered</Link></Empty></div>}
     </Page>
   );
 }

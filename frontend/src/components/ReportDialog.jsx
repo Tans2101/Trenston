@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Dialog, Problem, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
@@ -22,7 +21,6 @@ export default function ReportDialog({ open, onClose, kind, targetId }) {
             </select></div>
           <div><label className="label" htmlFor="details">Details <span className="font-normal text-gray">(optional)</span></label>
             <textarea id="details" className="input min-h-[90px]" maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} /></div>
-          <p className="text-sm text-gray">Need help right now? <Link className="link" to="/safety#help-now" target="_blank">See who to call</Link></p>
           <Problem error={act.error} />
           <div className="flex gap-3"><button className="btn" type="submit" disabled={act.busy}>Send report</button><button type="button" className="btn btn-line" onClick={close}>Cancel</button></div>
         </form>

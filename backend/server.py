@@ -653,7 +653,7 @@ async def draft_from_photo(file: UploadFile = File(...), user: dict = Depends(me
 async def create_listing(title: str = Form(...), description: str = Form(""), category: str = Form(...),
                          condition: str = Form(...), lat: float = Form(..., ge=-90, le=90), lng: float = Form(..., ge=-180, le=180),
                          area: str = Form("", max_length=120), wanted_id: str = Form(""), contact: str = Form(""),
-                         contact_for: ContactFor = Form("picked"), files: list[UploadFile] = File(...), user: dict = Depends(member)):
+                         contact_for: ContactFor = Form("picked"), donate: bool = Form(False), files: list[UploadFile] = File(...), user: dict = Depends(member)):
     title, description = check_item(title, description, category, condition)
     contact = check_contact(contact)
     if not 1 <= len(files) <= config.MAX_PHOTOS:
@@ -666,13 +666,13 @@ async def create_listing(title: str = Form(...), description: str = Form(""), ca
     row = {"_id": new_id(), "giver_id": user["_id"], "title": title, "description": description, "category": category,
            "condition": condition, "place": places.tidy_place(area, lat, lng), "photos": keys,
            "status": "in_review" if held else "available", "cleared": False, "created_at": now(), "updated_at": now(),
-           "expires_at": now() + timedelta(days=config.LISTING_DAYS), **({"contact": contact, "contact_for": contact_for} if contact else {})}
+           "expires_at": now() + timedelta(days=config.LISTING_DAYS), "donate": donate, **({"contact": contact, "contact_for": contact_for} if contact else {})}
     await db.listings.insert_one(row)
     if not held:
         await announce(row)
         want = wanted_id and await db.wanted.find_one({"_id": wanted_id, "status": "open"})
         if want and want["user_id"] != user["_id"] and want["user_id"] not in await hidden_from(user["_id"]):
-            await notify(want["user_id"], f"{short_name(user)} listed something for your wanted post: {title}", f"/item/{row['_id']}")
+            await notify(want["user_id"], f"{short_name(user)} has offered something you asked for: {title}", f"/item/{row['_id']}")
     return listing_out(row, await people([user["_id"]]))
 
 
@@ -683,7 +683,7 @@ async def get_listing(listing_id: str, lat: Optional[float] = Query(None, ge=-90
     out = listing_out(row, await people([row["giver_id"]]), spot_of(lat, lng))
     out["mine"] = row["giver_id"] == user["_id"]
     if out["mine"]:
-        out["place"], out["contact"] = row["place"], row.get("contact", "")
+        out["place"], out["contact"], out["donate"] = row["place"], row.get("contact", ""), bool(row.get("donate"))
         reqs = await db.requests.find({"listing_id": listing_id}).sort("created_at", 1).to_list(200)
         who = await people([r["requester_id"] for r in reqs])
         out["requests"] = [{"id": r["_id"], "status": r["status"], "message": r["message"], "created_at": r["created_at"],
@@ -702,6 +702,7 @@ class ListingIn(BaseModel):
     condition: str
     contact: Optional[str] = None       # left out means unchanged
     contact_for: ContactFor = "picked"
+    donate: Optional[bool] = None       # left out means unchanged
 
 
 @api.put("/listings/{listing_id}")
@@ -715,6 +716,8 @@ async def edit_listing(listing_id: str, body: ListingIn, user: dict = Depends(me
     status = "in_review" if row["status"] == "in_review" or (changed and safety.needs_review(title, description)) else row["status"]
     changes: dict = {"$set": {"title": title, "description": description, "category": body.category, "condition": body.condition,
                               "status": status, "updated_at": now()}}
+    if body.donate is not None:
+        changes["$set"]["donate"] = body.donate
     if body.contact is not None:
         if contact := check_contact(body.contact):
             changes["$set"].update(contact=contact, contact_for=body.contact_for)
@@ -1265,12 +1268,12 @@ async def items_csv(_: dict = Depends(admin)):
     """Items and dates for reports. No names, emails or messages."""
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["title", "category", "condition", "area", "status", "posted", "collected"])
+    w.writerow(["title", "category", "condition", "area", "status", "posted", "collected", "ok to donate"])
     async for r in db.listings.find().sort("created_at", 1):
         # A leading =, +, - or @ would run as a formula in a spreadsheet.
         title = "'" + r["title"] if r["title"][0] in "=+-@" else r["title"]
         done = r.get("collected_at")
-        w.writerow([title, r["category"], r["condition"], r["place"]["name"], r["status"], f"{r['created_at']:%Y-%m-%d}", f"{done:%Y-%m-%d}" if done else ""])
+        w.writerow([title, r["category"], r["condition"], r["place"]["name"], r["status"], f"{r['created_at']:%Y-%m-%d}", f"{done:%Y-%m-%d}" if done else "", "yes" if r.get("donate") else ""])
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8")
 
 
@@ -1278,8 +1281,9 @@ async def items_csv(_: dict = Depends(admin)):
 async def queue(_: dict = Depends(admin)):
     held = await db.listings.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
     asks = await db.wanted.find({"status": "in_review"}).sort("created_at", 1).to_list(100)
+    offered = await db.listings.find({"status": "available", "donate": True}).sort("created_at", 1).to_list(200)
     reports = await db.reports.find({"status": "open"}).sort([("urgent", -1), ("created_at", 1)]).to_list(100)
-    who = await people([r["giver_id"] for r in held] + [r["user_id"] for r in asks] + [x for r in reports for x in (r["about_id"], r["reporter_id"])])
+    who = await people([r["giver_id"] for r in held + offered] + [r["user_id"] for r in asks] + [x for r in reports for x in (r["about_id"], r["reporter_id"])])
     out = []
     for r in reports:
         item = {"id": r["_id"], "kind": r["kind"], "reason": r["reason"], "details": r["details"], "created_at": r["created_at"],
@@ -1294,7 +1298,8 @@ async def queue(_: dict = Depends(admin)):
             item["post"] = row and {"id": row["_id"], "title": was.get("title") or row["title"], "text": was.get("text", ""), "status": row["status"],
                                     "photos": [photos.url(k) for k in was.get("photos", [])]}
         out.append(item)
-    return {"held": [listing_out(r, who) for r in held], "wanted": [wanted_out(r, who, "") for r in asks], "reports": out}
+    return {"held": [listing_out(r, who) for r in held], "wanted": [wanted_out(r, who, "") for r in asks], "reports": out,
+            "donate": [listing_out(r, who) for r in offered]}
 
 
 @api.post("/admin/posts/{kind}/{post_id}/{action}")

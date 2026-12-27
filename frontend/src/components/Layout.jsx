@@ -55,8 +55,8 @@ export function Header() {
       <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center gap-3 px-4 sm:gap-5 sm:px-6">
         <Link to="/" className="shrink-0 py-2"><Logo src={mark} /></Link>
         <nav aria-label="Main" className="ml-auto flex items-center gap-4 sm:gap-6">
-          <NavLink to="/" end className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Browse</NavLink>
-          <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : "max-[359px]:!hidden"}`}>Wanted</NavLink>
+          <NavLink to="/" end className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Offered</NavLink>
+          <NavLink to="/wanted" className={(x) => `${tab(x)} ${inside ? "!hidden sm:!inline-flex" : "max-[359px]:!hidden"}`}>Needed</NavLink>
           {inside ? (
             <>
               <NavLink to="/messages" className={(x) => `${tab(x)} !hidden sm:!inline-flex`}>Inbox<Badge n={me.unread + me.updates} /></NavLink>
@@ -75,8 +75,8 @@ function BottomNav() {
   if (status !== "in") return null;
   return (
     <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
-      <NavLink to="/" end className={bottom}>Browse</NavLink>
-      <NavLink to="/wanted" className={bottom}>Wanted</NavLink>
+      <NavLink to="/" end className={bottom}>Offered</NavLink>
+      <NavLink to="/wanted" className={bottom}>Needed</NavLink>
       <NavLink to="/give" className={bottom}>Give</NavLink>
       <NavLink to="/messages" className={bottom}>Inbox<Badge n={me.unread + me.updates} /></NavLink>
       <NavLink to="/account" className={bottom}>You</NavLink>
@@ -85,7 +85,7 @@ function BottomNav() {
 }
 
 const LINKS = {
-  Marketplace: [["/", "Browse"], ["/wanted", "Wanted"], ["/give", "Give something away"]],
+  "Give and ask": [["/give", "Give something"], ["/", "What's being offered"], ["/wanted", "What people need"]],
   Trenston: [["/about", "About"], ["/help", "How it works"], ["/safety", "Safety and rules"], ["/privacy", "Privacy"], ["/terms", "Terms"]],
 };
 const SOCIAL = [["https://www.instagram.com/usetrenston/", "Instagram"], ["https://www.linkedin.com/company/trenston/", "LinkedIn"]];

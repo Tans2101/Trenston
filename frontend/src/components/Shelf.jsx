@@ -1,11 +1,11 @@
-/** Things on two shelves, each with a price tag that says zero. */
-function Price({ x, y, turn = 0 }) {
+/** Things on two shelves, each with a tag naming who it's for. */
+function For({ x, y, turn = 0, name }) {
+  const w = name.length * 9 + 22;
   return (
     <g transform={`translate(${x} ${y}) rotate(${turn})`}>
       <path d="M0 0v13" stroke="#0A0A0A" strokeWidth="1.6" />
-      <path d="M-15 21l7-8H8l7 8v24h-30z" fill="#FFFFFF" stroke="#0A0A0A" strokeWidth="1.8" strokeLinejoin="round" />
-      <circle cx="0" cy="18.5" r="1.9" fill="#0A0A0A" />
-      <text x="0" y="39" fill="#0A0A0A" fontSize="17" fontWeight="700" textAnchor="middle" fontFamily="Inter, sans-serif">0</text>
+      <rect x={-w / 2} y="13" width={w} height="27" rx="4" fill="#FFFFFF" stroke="#0A0A0A" strokeWidth="1.8" />
+      <text x="0" y="32" fill="#0A0A0A" fontSize="15" fontWeight="600" textAnchor="middle" fontFamily="Inter, sans-serif">{name}</text>
     </g>
   );
 }
@@ -13,7 +13,7 @@ function Price({ x, y, turn = 0 }) {
 export default function Shelf({ className = "" }) {
   const n = "#0B2A5B", k = "#0A0A0A", m = "#8EA3C7", y = "#F2C94C";
   return (
-    <svg viewBox="0 0 560 420" className={className} role="img" aria-label="Household things on two shelves, each with a price tag reading zero">
+    <svg viewBox="0 0 560 420" className={className} role="img" aria-label="Household things on two shelves, each with a name tag for the person it is going to">
       <rect x="24" y="78" width="26" height="112" fill={n} /><rect x="24" y="98" width="26" height="8" fill={y} />
       <rect x="54" y="62" width="20" height="128" fill={k} />
       <rect x="78" y="86" width="32" height="104" fill={m} /><rect x="86" y="104" width="16" height="30" fill="#fff" />
@@ -27,7 +27,7 @@ export default function Shelf({ className = "" }) {
       <path d="M344 238h10v152h-10zM404 318h10v72h-10z" fill={k} /><rect x="344" y="312" width="72" height="12" fill={k} /><rect x="350" y="246" width="8" height="46" fill={m} />
       <rect x="452" y="330" width="92" height="60" fill={m} /><rect x="452" y="330" width="92" height="10" fill={n} /><circle cx="478" cy="318" r="14" fill={y} /><rect x="500" y="304" width="24" height="24" fill={k} transform="rotate(14 512 316)" />
       <rect x="0" y="390" width="560" height="7" fill={k} />
-      <Price x={64} y={118} turn={-5} /><Price x={446} y={108} turn={6} /><Price x={216} y={334} turn={-4} /><Price x={407} y={330} turn={5} /><Price x={498} y={344} turn={-3} />
+      <For x={64} y={118} turn={-5} name="for Leo" /><For x={446} y={108} turn={6} name="for Lola" /><For x={216} y={334} turn={-4} name="for Mia" /><For x={404} y={330} turn={5} name="for Ben" /><For x={500} y={344} turn={-3} name="for Kuya" />
     </svg>
   );
 }

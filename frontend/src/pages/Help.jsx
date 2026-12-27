@@ -17,12 +17,12 @@ function Questions({ items }) {
 }
 
 const QA = [
-  ["What's the catch?", "There isn't one. The giver wants the space back and you want the thing. We don't take a cut, because there's nothing to take a cut of."],
-  ["Is any of it actually good?", "Some of it is nearly new. Some of it needs a screwdriver. Every listing has photos and a condition, so you'll know before you go."],
-  ["Why would anyone give away something decent?", "Selling a used lamp means haggling with strangers over a used lamp. Plenty of people would rather see it go to someone who wants it."],
-
-  ["Is everything really free?", "Yes. Nothing here is bought, sold or swapped, and we don't take a cut."],
-  ["How do I get picked?", "Message the giver with how you'd use it and when you can collect it. Givers can see how many items you've given and received, and whether you've missed a pickup."],
+  ["Is everything really free?", "Yes. Nothing here is bought, sold or swapped, and we don't take anything from anyone."],
+  ["Who is it for?", "Anyone 18 or older in the Philippines. You don't have to prove you need something. Take what you'll use, and leave the rest for someone else."],
+  ["How do I ask for something?", "Go to Needed and choose \"Ask for something\". Say what it is and, if you like, how it would help. People nearby will see it, and you'll hear from us in your inbox when someone offers one."],
+  ["What should I give?", "Anything you'd hand to a friend. It doesn't have to be new, but it should work, or you should say what's wrong with it."],
+  ["What does \"happy for this to be donated\" mean?", "If nobody nearby takes your item, Trenston may message you about passing it to someone who needs it. Nothing happens unless you say yes, and you can untick it at any time."],
+  ["How do I get picked?", "Tell the giver how it would help you and when you can collect it. Givers can see how many items you've given and received, and whether you've missed a pickup."],
   ["Can I message people?", "Yes, straight from any item. The chat stays open until the item has gone. If you send three messages, wait for a reply before sending more."],
   ["Can I leave my number or Messenger?", "Yes, there's a box for it when you list something. You choose whether only the person you pick can see it, or any signed-in member. It's never shown to people who aren't signed in."],
   ["What do I do when it's gone?", "Open the item and choose \"Mark as gone\". It comes off the board and everyone else who asked is told, so nobody keeps asking."],
@@ -38,7 +38,7 @@ export default function Help() {
   return (
     <Page narrow>
       <h1 className="text-3xl sm:text-4xl">How it works</h1>
-      <p className="mt-4 text-lg leading-relaxed text-gray">Someone lists a thing they don't need. You message them and say why you'd like it. They pick a person, you agree on a time and a place, and it goes home with you.</p>
+      <p className="mt-4 text-lg leading-relaxed text-gray">Someone offers a thing they no longer use. People who need it say how it would help. The giver chooses, they agree on a time and a place, and it's passed on.</p>
       <div className="mt-10"><Questions items={QA} /></div>
       <p className="mt-8 text-gray">For meeting up, what can't be listed and how to report something, see <Link className="link" to="/safety">Safety and rules</Link>. For anything else, write to <a className="link" href="mailto:contact@trenston.com">contact@trenston.com</a>.</p>
       <p className="mt-10 text-sm text-gray">City data from <a className="link" href="https://www.geonames.org/">GeoNames</a>, CC BY 4.0.</p>

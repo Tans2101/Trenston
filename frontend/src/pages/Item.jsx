@@ -52,12 +52,12 @@ function Ask({ item, reload }) {
   if (!(status === "in" && me.ready) && item.status === "available") {
     return <div className="rounded-[10px] border border-line p-5"><p className="font-semibold">Could you use this?</p><p className="mt-1 text-gray">Tell {item.giver.name} what you'd do with it. {status === "in" ? "Finish setting up first." : "You'll need a free account."}</p><Link className="btn mt-4" to={status === "in" ? `/welcome?next=${next}` : `/sign-up?next=${next}`}>Message {item.giver.name}</Link></div>;
   }
-  if (item.status === "collected" && mine?.status !== "collected") return <div className="rounded-[10px] bg-mist p-5"><p className="font-semibold">This one has gone.</p><p className="mt-1 text-gray">It found a new home. There's always another.</p><Link className="btn mt-4" to="/">See what's still here</Link></div>;
+  if (item.status === "collected" && mine?.status !== "collected") return <div className="rounded-[10px] bg-mist p-5"><p className="font-semibold">This one has gone.</p><p className="mt-1 text-gray">It's with someone who needed it.</p><Link className="btn mt-4" to="/">See what's still here</Link></div>;
   if (mine && mine.status !== "withdrawn") {
     return (
       <div className="rounded-[10px] border border-navy p-5">
         <p className="font-semibold">{mine.status === "accepted" ? "You've been picked" : mine.status === "pending" ? `You've messaged ${item.giver.name}` : REQUEST_LABEL[mine.status]}</p>
-        <p className="mt-1 text-gray">{mine.status === "pending" ? "Keep talking in the chat. They pick who gets it." : mine.status === "accepted" ? "Agree a time to meet in the chat." : mine.status === "collected" ? "It's yours. Enjoy it." : "Good things keep turning up. Have another look."}</p>
+        <p className="mt-1 text-gray">{mine.status === "pending" ? "Keep talking in the chat. They pick who gets it." : mine.status === "accepted" ? "Agree a time to meet in the chat." : mine.status === "collected" ? "It's yours. Enjoy it." : "It went to someone else this time. You can also ask for one."}</p>
         <Link to={`/messages/${mine.id}`} className="btn mt-4">Open chat</Link>
       </div>
     );
@@ -66,7 +66,7 @@ function Ask({ item, reload }) {
   return (
     <form className="rounded-[10px] border border-line p-5" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api(`/listings/${item.id}/requests`, { method: "POST", json: { message } }); await reload(); }); }}>
       <label className="label" htmlFor="message">Message {item.giver.name}</label>
-      <textarea id="message" className="input min-h-[96px]" value={message} onChange={(e) => setMessage(e.target.value)} required maxLength={1000} placeholder="Hi! I'd use it for... I could pick it up on..." />
+      <textarea id="message" className="input min-h-[96px]" value={message} onChange={(e) => setMessage(e.target.value)} required maxLength={1000} placeholder="Hi! It would help me because... I could pick it up on..." />
       <div className="mt-3"><Problem error={act.error} /></div>
       <button className="btn mt-3" type="submit" disabled={act.busy}>{act.busy ? "Sending" : "Send message"}</button>
       <p className="mt-3 text-sm text-gray">{item.giver.name} picks who gets it. A reason and a day help.</p>
@@ -161,7 +161,7 @@ export default function Item() {
         <div className="min-w-0">
           {(item.status !== "available" || expired) && <Tag strong>{expired && item.status === "available" ? "Expired" : ITEM_LABEL[item.status]}</Tag>}
           <h1 className="display mt-2 break-words text-4xl leading-[1.08]">{item.title}</h1>
-          <p className="mt-2 text-xl font-semibold text-navy">Free</p>
+          <p className="mt-2 text-lg text-gray">{item.mine ? "You're giving this away" : `${item.giver.name} is giving this away`}</p>
           {item.description && <p className="mt-4 whitespace-pre-wrap break-words leading-relaxed">{item.description}</p>}
           <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-y border-line py-4 text-[0.9375rem]">
             <dt className="text-gray">Condition</dt><dd>{item.condition}</dd>

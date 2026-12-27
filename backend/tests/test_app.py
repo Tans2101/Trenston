@@ -244,7 +244,7 @@ def test_wanted_posts_and_answers(town):
     w = ben.post("/wanted", {"title": "Scientific calculator", "category": "Books and school", "lat": TAGUIG[0], "lng": TAGUIG[1]}, 201)
     assert ana.get("/wanted")["items"][0]["person"]["name"] == "Ben" and town.client.get("/api/v1/wanted").status_code == 200
     ana.give("Casio calculator", wanted_id=w["id"])
-    assert any("for your wanted post" in t for t in texts(ben))
+    assert any("offered something you asked for" in t for t in texts(ben))
     ana.call("DELETE", f"/wanted/{w['id']}", 404)
     ben.call("DELETE", f"/wanted/{w['id']}", 200)
     assert ana.get("/wanted")["items"] == []
@@ -501,3 +501,16 @@ def test_saving_items(town):
     assert ben.get("/saves") == []
     ben.post(f"/blocks/{ana.id}", expect=200)
     ben.call("PUT", f"/saves/{chair['id']}", 404)
+
+
+def test_happy_for_it_to_be_donated(town):
+    ana, ben = town.person("ana"), town.person("ben")
+    yes, no = ana.give("School bag", donate="true"), ana.give("Desk")
+    assert [i["id"] for i in town.boss.get("/admin/queue")["donate"]] == [yes["id"]]
+    assert ana.get(f"/listings/{yes['id']}")["donate"] is True and ana.get(f"/listings/{no['id']}")["donate"] is False
+    assert "donate" not in ben.get(f"/listings/{yes['id']}")      # between the giver and Trenston
+    same = {"title": "School bag", "category": "Home and kitchen", "condition": "Good"}
+    ana.call("PUT", f"/listings/{yes['id']}", 200, json=same)
+    assert ana.get(f"/listings/{yes['id']}")["donate"] is True    # left out means unchanged
+    ana.call("PUT", f"/listings/{yes['id']}", 200, json={**same, "donate": False})
+    assert town.boss.get("/admin/queue")["donate"] == []

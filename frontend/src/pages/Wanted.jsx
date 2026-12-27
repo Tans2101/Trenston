@@ -20,7 +20,7 @@ function Form({ start, onDone }) {
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.run(async () => onDone(await api("/wanted", { method: "POST", json: { ...f, lat: place.lat, lng: place.lng, area: place.name } }))); }}>
       <div><label className="label" htmlFor="w-title">What do you need?</label><input id="w-title" className="input" value={f.title} onChange={set("title")} required minLength={3} maxLength={80} placeholder="Scientific calculator" /></div>
-      <div><label className="label" htmlFor="w-note">What's it for? <span className="font-normal text-gray">(optional)</span></label><textarea id="w-note" className="input min-h-[80px]" value={f.note} onChange={set("note")} maxLength={400} /></div>
+      <div><label className="label" htmlFor="w-note">How would it help? <span className="font-normal text-gray">(optional, others can see this)</span></label><textarea id="w-note" className="input min-h-[80px]" value={f.note} onChange={set("note")} maxLength={400} /></div>
       <div><label className="label" htmlFor="w-cat">Category</label><select id="w-cat" className="input" value={f.category} onChange={set("category")} required><option value="" disabled>Choose one</option>{options?.categories.map((c) => <option key={c}>{c}</option>)}</select></div>
       <PlacePicker value={place} onChange={setPlace} />
       <Problem error={act.error} />
@@ -49,7 +49,7 @@ export default function Wanted() {
   return (
     <Page narrow>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="text-3xl sm:text-4xl">Ask before you buy</h1><p className="mt-2 text-gray">Someone{place ? ` near ${place.name.split(",")[0]}` : ""} may have one sitting in a drawer.</p></div>
+        <div><h1 className="text-3xl sm:text-4xl">What people need</h1><p className="mt-2 text-gray">Have one of these{place ? ` near ${place.name.split(",")[0]}` : ""}? You could make someone's week.</p></div>
         <button type="button" className="btn" onClick={() => setParams({ new: "" })}>Ask for something</button>
       </div>
       <p role="status" className={notice ? "mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3" : ""}>{notice}</p>
@@ -67,13 +67,13 @@ export default function Wanted() {
                   {!w.mine && status === "in" && me.ready && <button type="button" className="link ml-3 py-1" onClick={() => setReporting(w.id)}>Report</button>}</p>
               </div>
               {w.mine ? <button type="button" className="btn btn-line shrink-0" disabled={act.busy} onClick={() => act.run(async () => { await api(`/wanted/${w.id}`, { method: "DELETE" }); await reload(); })}>I found one</button>
-                : <Link className="btn btn-line shrink-0" to={`/give?wanted=${w.id}`}>I have one</Link>}
+                : <Link className="btn btn-line shrink-0" to={`/give?wanted=${w.id}`}>I can give one</Link>}
             </li>
           ))}
         </ul>
         {more && <button type="button" className="btn btn-line mt-8" disabled={act.busy} onClick={() => act.run(async () => { const p = await api(`/wanted?${query}&before=${encodeURIComponent(items[items.length - 1].created_at)}`); setExtra((x) => ({ items: [...x.items, ...p.items], more: p.more })); })}>Show more</button>}
       </div>
-      <Dialog open={open} onClose={() => setParams({})} title="What are you after?">
+      <Dialog open={open} onClose={() => setParams({})} title="What would help you?">
         <Form start={start || ""} onDone={async (w) => { setParams({}); setNotice(w.status === "in_review" ? "Someone will check your post before others can see it." : "It's up. Check your inbox for replies."); await reload(); }} />
       </Dialog>
       <ReportDialog open={!!reporting} onClose={() => setReporting(null)} kind="wanted" targetId={reporting} />

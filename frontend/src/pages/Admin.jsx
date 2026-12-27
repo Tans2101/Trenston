@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Confirm, Loading, Page, Problem, Tag, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { saveFile } from "@/lib/file";
@@ -51,13 +51,13 @@ export default function Admin() {
               </li>
             ))}
             {q.wanted.map((w) => (
-              <li key={w.id} className="py-5"><Tag>Wanted post on hold</Tag><p className="mt-2 break-words font-semibold">{w.title}</p><p className="whitespace-pre-wrap break-words text-gray">{w.note}</p>
+              <li key={w.id} className="py-5"><Tag>Request on hold</Tag><p className="mt-2 break-words font-semibold">{w.title}</p><p className="whitespace-pre-wrap break-words text-gray">{w.note}</p>
                 <div className="mt-3 flex flex-wrap gap-3"><button type="button" className="btn" disabled={act.busy} onClick={() => go(`/admin/posts/wanted/${w.id}/approve`)}>Approve</button><button type="button" className="btn btn-danger" disabled={act.busy} onClick={() => go(`/admin/posts/wanted/${w.id}/remove`)}>Remove post</button></div></li>
             ))}
             {q.reports.map((r) => (
               <li key={r.id} className="py-5">
                 {r.urgent && <span className="mr-2"><Tag strong>Urgent</Tag></span>}
-                <Tag strong>{{ listing: "Item reported", wanted: "Wanted post reported", conversation: "Chat reported" }[r.kind]}</Tag>
+                <Tag strong>{{ listing: "Item reported", wanted: "Request reported", conversation: "Chat reported" }[r.kind]}</Tag>
                 <p className="mt-2 font-semibold">{r.reason}</p>
                 {r.details && <p className="whitespace-pre-wrap break-words">{r.details}</p>}
                 <p className="text-sm text-gray">About {r.about.name}, reported by {r.reporter.name}, {ago(r.created_at)}{r.post ? `. Post: ${r.post.title} (${(ITEM_LABEL[r.post.status] || r.post.status).toLowerCase()})` : ""}</p>
@@ -74,6 +74,13 @@ export default function Admin() {
           </ul>
         )}
       </section>
+      {!!q?.donate.length && (
+        <section className="mt-14">
+          <h2 className="text-2xl">OK to donate</h2>
+          <p className="mt-1 text-gray">Still available, and the giver is happy for it to be donated. Message them from the item.</p>
+          <ul className="mt-4 divide-y divide-line border-y border-line">{q.donate.map((i) => <li key={i.id} className="flex items-center gap-4 py-3"><img src={i.thumb} alt="" className="h-14 w-14 rounded-md object-cover" /><div className="min-w-0"><Link className="link break-words" to={`/item/${i.id}`}>{i.title}</Link><p className="text-sm text-gray">{i.giver.name}, {i.area}, {ago(i.created_at)}</p></div></li>)}</ul>
+        </section>
+      )}
       <section className="mt-14">
         <div className="flex flex-wrap items-end justify-between gap-4"><h2 className="text-2xl">Numbers</h2>
           <button type="button" className="btn btn-line" disabled={act.busy} onClick={() => act.run(async () => saveFile("items.csv", await api("/admin/items.csv", { text: true }), "text/csv"))}>Download spreadsheet</button></div>
@@ -81,7 +88,7 @@ export default function Admin() {
           <>
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-6 sm:grid-cols-4">
               {[["Members", all.data.members], ["Joined this week", all.data.members_week], ["Items posted", all.data.posted], ["Posted this week", all.data.posted_week], ["Collected", all.data.collected],
-                ["Share collected", all.data.posted ? `${Math.round((all.data.collected / all.data.posted) * 100)}%` : "No items yet"], ["Gave more than once", all.data.repeat_givers], ["Open wanted posts", all.data.wanted]]
+                ["Share collected", all.data.posted ? `${Math.round((all.data.collected / all.data.posted) * 100)}%` : "No items yet"], ["Gave more than once", all.data.repeat_givers], ["Open requests", all.data.wanted]]
                 .map(([k, v]) => <div key={k}><dt className="text-sm text-gray">{k}</dt><dd className="mt-0.5 text-2xl font-semibold tracking-tight">{v}</dd></div>)}
             </dl>
             <div className="mt-8 grid gap-10 sm:grid-cols-2">

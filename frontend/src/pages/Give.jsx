@@ -8,7 +8,7 @@ import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
-const BLANK = { title: "", description: "", category: "", condition: "", contact: "", contact_for: "picked" };
+const BLANK = { title: "", description: "", category: "", condition: "", contact: "", contact_for: "picked", donate: false };
 
 export default function Give() {
   const { id } = useParams();
@@ -87,9 +87,9 @@ export default function Give() {
   );
   return (
     <Page narrow>
-      <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "What are you letting go of?"}</h1>
+      <h1 className="text-3xl sm:text-4xl">{id ? "Edit your item" : "What would you like to give?"}</h1>
       <p className="mt-3 text-gray">If you'd hand it to a friend, it belongs here. <Link className="link" to="/safety#not-allowed" target="_blank">What can't be listed</Link></p>
-      {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} is after one of these: <span className="font-semibold">{wanted.title}</span>. We'll let them know the moment you post.</p>}
+      {wanted && <p className="mt-5 border-l-4 border-navy bg-navy-soft px-4 py-3">{wanted.person.name} needs this: <span className="font-semibold">{wanted.title}</span>. We'll let them know as soon as you offer it.</p>}
       <form className="mt-8 space-y-6" onSubmit={submit}>
         {!id && (
           <fieldset>
@@ -131,8 +131,10 @@ export default function Give() {
               <select id="contact_for" className="input" value={form.contact_for} onChange={set("contact_for")}><option value="picked">Only the person I pick</option><option value="members">Any signed-in member</option></select></div>
           )}
         </div>
+        <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-navy" checked={form.donate} onChange={(e) => setForm({ ...form, donate: e.target.checked })} />
+          <span>I'm happy for this to be donated<span className="block text-sm text-gray">If nobody nearby takes it, Trenston may message you about passing it to someone who needs it. It's always your choice.</span></span></label>
         <Problem error={save.error} />
-        <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Put it up for grabs"}</button>
+        <button className="btn" type="submit" disabled={save.busy || add.busy || (!id && !place)}>{save.busy ? "Saving" : id ? "Save changes" : "Offer it"}</button>
       </form>
       {id && <EditPhotos item={item} most={options.max_photos} />}
     </Page>

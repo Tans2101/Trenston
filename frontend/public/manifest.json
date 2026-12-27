@@ -1,7 +1,7 @@
 {
   "name": "Trenston",
   "short_name": "Trenston",
-  "description": "The Philippines' free marketplace.",
+  "description": "Give what you don't need to someone who does.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",

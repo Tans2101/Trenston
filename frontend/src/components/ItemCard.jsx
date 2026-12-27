@@ -13,7 +13,7 @@ export default function ItemCard({ item, note }) {
       <h2 className="mt-2.5 break-words text-base tracking-tight leading-snug">
         <Link to={`/item/${item.id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">{item.title}</Link>
       </h2>
-      <p className="mt-0.5 text-sm text-gray">{note || <><span className="font-semibold text-navy">Free</span> {distance(item)}, {ago(item.created_at)}</>}</p>
+      <p className="mt-0.5 text-sm text-gray">{note || <>{distance(item)}, {ago(item.created_at)}</>}</p>
     </article>
   );
 }

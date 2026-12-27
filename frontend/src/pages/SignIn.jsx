@@ -27,7 +27,7 @@ export default function SignInPage({ mode }) {
   return (
     <Page narrow>
       <h1 className="text-3xl sm:text-4xl">{mode === "up" ? "Make an account" : "Welcome back"}</h1>
-      <p className="mb-8 mt-3 text-gray">{mode === "up" ? "It costs the same as everything else here." : "Let's see what's turned up."}</p>
+      <p className="mb-8 mt-3 text-gray">{mode === "up" ? "To give, ask and message people." : "Let's see what's turned up."}</p>
       {DEV_AUTH ? <DevForm /> : mode === "up"
         ? <SignUp routing="path" path="/sign-up" signInUrl={`/login${keep}`} forceRedirectUrl={to} signInForceRedirectUrl={to} />
         : <SignIn routing="path" path="/login" signUpUrl={`/sign-up${keep}`} forceRedirectUrl={to} signUpForceRedirectUrl={to} />}

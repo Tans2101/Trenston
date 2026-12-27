@@ -8,7 +8,7 @@ import { count } from "@/lib/format";
 import { usePlace } from "@/lib/place";
 import { useSession } from "@/lib/session";
 import { remember, remembered, useLoad } from "@/lib/useLoad";
-import { Hero, Story } from "@/pages/HomeSections";
+import { Hero, Needs, Story } from "@/pages/HomeSections";
 
 const NONE = { items: [], more: null };
 
@@ -47,8 +47,9 @@ export default function Browse() {
       {status === "out" && !looking && <Hero />}
       <div id="items" className="scroll-mt-20" />
       <Page>
+        {!looking && <Needs query={new URLSearchParams({ ...at, ...(place && { radius }) }).toString()} />}
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          {status === "out" && !looking ? <h2 className="display text-4xl md:text-[3.25rem]">Up for grabs</h2> : <h1 className="display text-4xl md:text-[3.25rem]">Up for grabs</h1>}
+          {status === "out" && !looking ? <h2 className="display text-3xl md:text-4xl">Being given away</h2> : <h1 className="display text-3xl md:text-4xl">Being given away</h1>}
           <button type="button" className="link min-h-[44px] text-left font-medium" onClick={() => setMoving(true)}>
             {place ? `${place.name.split(",")[0]}, within ${radius} km` : "Set your location"}
           </button>
@@ -75,10 +76,10 @@ export default function Browse() {
           {error && <Problem error={error} retry={reload} />}
           {!data && !error && <Loading />}
           {data && !items.length && (
-            <Empty title={looking ? "No luck this time" : "Nothing here yet. Somebody has to go first."}>
-              <p>{looking ? "Try another word, look further out, or tell people what you're after." : "Got something you haven't touched in a year? That'll do nicely."}</p>
+            <Empty title={looking ? "No luck this time" : "Nothing here yet. Be the first to give."}>
+              <p>{looking ? "Try another word, look further out, or tell people what you need." : "Something you haven't touched in a year could be just what someone needs."}</p>
               <div className="mt-5 flex flex-wrap gap-3">
-                {looking ? <Link to={`/wanted?new=${encodeURIComponent(q)}`} className="btn">Ask for one</Link> : <Link to="/give" className="btn">Go first</Link>}
+                {looking ? <Link to={`/wanted?new=${encodeURIComponent(q)}`} className="btn">Ask for one</Link> : <Link to="/give" className="btn">Give something</Link>}
                 {looking && <button type="button" className="btn btn-line" onClick={() => setParams({})}>Clear search</button>}
                 {place && <button type="button" className="btn btn-line" onClick={() => setMoving(true)}>Change area</button>}
               </div>
@@ -90,7 +91,7 @@ export default function Browse() {
           {more && <button type="button" className="btn btn-line mt-10" disabled={act.busy} onClick={loadMore}>{act.busy ? "Loading" : "Show more"}</button>}
           <div className="mt-4"><Problem error={act.error} /></div>
         </div>
-        {totals?.collected >= 10 && <p className="mt-12 border-t border-line pt-6 text-lg">{count(totals.collected, "thing has", "things have")} found a new home so far, from {count(totals.givers, "person", "people")}.</p>}
+        {totals?.collected >= 10 && <p className="mt-12 border-t border-line pt-6 text-lg">{count(totals.collected, "thing has", "things have")} been passed on so far, by {count(totals.givers, "person", "people")}.</p>}
       </Page>
       {status === "out" && !looking && <Story />}
       <Dialog open={moving} onClose={() => setMoving(false)} title="Where to look">

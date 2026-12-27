@@ -9,8 +9,8 @@ export default function About() {
       <p className="eyebrow">About Trenston</p>
       <h1 className="display mt-4 text-4xl leading-[1.08] sm:text-5xl">Hi, I'm Tansher. I started Trenston.</h1>
       <div className="mt-8 space-y-5 text-lg leading-relaxed">
-        <p>Trenston is a free marketplace for the Philippines. You list something you've stopped using, someone nearby messages you, and they come and get it. No price, no haggling, no fees.</p>
-        <p>Most homes have a few good things nobody touches: a lamp, a stack of books, a chair in the corner. Nearby, somebody is about to pay for exactly that. I want those two people to find each other.</p>
+        <p>Trenston is where people in the Philippines give things to each other. You offer something you no longer use, and it goes to someone nearby who needs it. You can ask for things too. Nobody pays for anything.</p>
+        <p>Most homes have a few good things nobody touches: a school bag, a stack of books, a chair in the corner. Not far away, somebody is going without one. Those two people usually never meet. I want them to.</p>
       </div>
 
       <h2 className="mt-14 text-2xl">It didn't start this way</h2>
@@ -25,8 +25,8 @@ export default function About() {
           .map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-4 py-3.5"><dt className="text-gray">{k}</dt><dd>{v}</dd></div>)}
       </dl>
       <div className="mt-10 flex flex-wrap gap-3">
-        <Link to="/" className="btn">See what's free</Link>
-        <Link to="/give" className="btn btn-line">Give something away</Link>
+        <Link to="/" className="btn">See what's offered</Link>
+        <Link to="/give" className="btn btn-line">Give something</Link>
       </div>
     </Page>
   );

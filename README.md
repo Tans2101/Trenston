@@ -1,6 +1,6 @@
 # Trenston
 
-The Philippines' free marketplace. Anyone can browse by location. Members list things they
+People in the Philippines giving things to each other. Anyone can look around by location. Members offer things they
 don't need, others ask, the giver picks someone, they set a pickup in the chat and mark it collected.
 
 The previous product (the CEO operating system) is kept on the `archive/trenston-final` branch.

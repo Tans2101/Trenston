@@ -50,7 +50,7 @@ export const Safety = () => (
       "Anything stolen, fake, recalled or illegal to own or give away",
     ]} />
     <Part id="report" title="Reporting and blocking">
-      <p>Every item, wanted post and chat has a Report link. A person reads each report, and the other side isn't told who sent it. Reports about child safety or threats hide the item straight away.</p>
+      <p>Every item, request and chat has a Report link. A person reads each report, and the other side isn't told who sent it. Reports about child safety or threats hide the item straight away.</p>
       <p>Blocking someone hides you from each other and cancels any pickup between you. They aren't told.</p>
       <p>We can remove posts, close accounts and pass information to the authorities when the law calls for it. We have no tolerance for the abuse or exploitation of children, and we report it.</p>
     </Part>
@@ -70,13 +70,13 @@ export const Safety = () => (
 export const Privacy = () => (
   <Doc title="Privacy notice" dated intro="What we collect, why, who sees it, and how to get it back or get rid of it.">
     <Part title="Who we are">
-      <p>Trenston is a free marketplace based in BGC, Taguig, Philippines. We decide how the information on this site is used, and we follow the Data Privacy Act of 2012 (Republic Act No. 10173).</p>
+      <p>Trenston is a free site for giving things away, based in BGC, Taguig, Philippines. We decide how the information on this site is used, and we follow the Data Privacy Act of 2012 (Republic Act No. 10173).</p>
       <p>Write to <Mail /> with "Privacy" in the subject to reach the person responsible for data protection.</p>
     </Part>
     <Part title="What we collect" items={[
       "Account: your name, email address, and when you confirmed you're 18 or older and agreed to the terms",
       "Place: the city you choose. If you share your location, we round it to about 1 km before saving it",
-      "What you post: items, photos, wanted posts, requests, messages, pickup times and thank-you notes",
+      "What you post: items and whether you're happy for them to be donated, photos, things you ask for, messages, pickup times and thank-you notes",
       "Contact details, only if you add them to an item",
       "Your alerts, saved items, reports and blocks, and any missed pickups reported about you",
       "Technical records our hosting companies keep, such as your IP address, browser and the time of a visit",
@@ -91,7 +91,7 @@ export const Privacy = () => (
       <p>We don't sell your information, show ads, or use your posts and messages for advertising.</p>
     </Part>
     <Part title="Who sees it" items={[
-      "Anyone, including on your public page: your items and wanted posts, your first name and last initial, your city, a rough distance, how many items you've given and when you joined.",
+      "Anyone, including on your public page: your items and what you've asked for, your first name and last initial, your city, a rough distance, how many items you've given and when you joined.",
       "A giver you message: also how many items you've received and any missed pickups.",
       "Someone you chat with: the messages and pickup details in that chat.",
       "Contact details on an item: only the person you pick, or any signed-in member if you choose that.",
@@ -136,7 +136,7 @@ export const Privacy = () => (
 
 export const Terms = () => (
   <Doc title="Terms of service" dated intro="The agreement between you and Trenston. By making an account or using the site, you accept it.">
-    <Part title="1. Who runs this"><p>Trenston is a free marketplace based in BGC, Taguig, Philippines, founded by Tansher Dhawan. "We" and "us" mean Trenston. You can reach us at <Mail />.</p></Part>
+    <Part title="1. Who runs this"><p>Trenston is a free site for giving things away, based in BGC, Taguig, Philippines, founded by Tansher Dhawan. "We" and "us" mean Trenston. You can reach us at <Mail />.</p></Part>
     <Part title="2. Who can join"><p>You must be 18 or older and able to enter into a contract. Anyone can look around without an account. Use your real name, keep one account, and look after your sign-in details. An organization can join through an adult who is allowed to act for it.</p></Part>
     <Part title="3. What Trenston is"><p>A place where people give things away. Nothing may be sold, rented, traded or auctioned here, and nobody may charge a fee, a deposit or a tip for an item.</p></Part>
     <Part title="4. Our part, and what isn't">

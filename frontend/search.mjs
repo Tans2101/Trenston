@@ -7,7 +7,7 @@ const safe = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</
 const WHO = {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "Organization", "@id": `${SITE}/#org`, name: "Trenston", url: `${SITE}/`, logo: `${SITE}/icon-512.png`, description: "The Philippines' free marketplace, where people give away things they no longer use.",
+    { "@type": "Organization", "@id": `${SITE}/#org`, name: "Trenston", url: `${SITE}/`, logo: `${SITE}/icon-512.png`, description: "Where people in the Philippines give things they no longer use to someone who needs them, for free.",
       email: "contact@trenston.com", address: { "@type": "PostalAddress", addressLocality: "Taguig", addressCountry: "PH" }, areaServed: "PH",
       founder: { "@type": "Person", name: "Tansher Dhawan", url: `${SITE}/about`, sameAs: ["https://www.linkedin.com/in/tansherdhawan/"] },
       sameAs: ["https://www.linkedin.com/company/trenston/", "https://www.instagram.com/usetrenston/"] },
@@ -31,7 +31,7 @@ export default function search() {
         const html = base
           .replace(/<title>.*?<\/title>/, `<title>${safe(p.title)}</title>`)
           .replace(/(<meta name="description" content=")[^"]*/, `$1${safe(p.about)}`)
-          .replace(/(<meta property="og:title" content=")[^"]*/, `$1${safe(url === "/" ? "Everything here is free" : p.title)}`)
+          .replace(/(<meta property="og:title" content=")[^"]*/, `$1${safe(url === "/" ? "Give it to someone who needs it" : p.title)}`)
           .replace(/(<meta property="og:description" content=")[^"]*/, `$1${safe(p.about)}`)
           .replace("</head>", `  <link rel="canonical" href="${SITE}${url}" />\n    <meta property="og:url" content="${SITE}${url}" />\n${["/", "/about"].includes(url) ? `    <script type="application/ld+json">${JSON.stringify(WHO)}</script>\n` : ""}  </head>`)
           .replace("<body>", `<body>\n    <noscript><h1>${safe(p.title)}</h1><p>${safe(p.about)}</p></noscript>`);
