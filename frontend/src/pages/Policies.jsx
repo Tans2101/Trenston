@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
 import { Page } from "@/components/ui";
 
-const UPDATED = "25 December 2026";
-/** The person legally responsible for the site. Also named on the About page. */
-const OPERATOR = "Stuti Dhawan";
+const UPDATED = "27 December 2026";
 
 const Doc = ({ title, intro, dated, children }) => (
   <Page narrow>
@@ -56,9 +54,6 @@ export const Safety = () => (
       <p>Blocking someone hides you from each other and cancels any pickup between you. They aren't told.</p>
       <p>We can remove posts, close accounts and pass information to the authorities when the law calls for it. We have no tolerance for the abuse or exploitation of children, and we report it.</p>
     </Part>
-    <Part id="help-now" title="If you're in danger">
-      <p>Call 911 anywhere in the Philippines. Once you're safe, report the chat or write to <Mail /> so we can act on the account.</p>
-    </Part>
     <Part id="security" title="How we protect your account" items={[
       "Your email address has to be confirmed before you can list, ask or message.",
       "Your password is handled by Clerk, a sign-in company. We never see it.",
@@ -75,7 +70,7 @@ export const Safety = () => (
 export const Privacy = () => (
   <Doc title="Privacy notice" dated intro="What we collect, why, who sees it, and how to get it back or get rid of it.">
     <Part title="Who we are">
-      <p>Trenston is a free marketplace based in BGC, Taguig, Philippines. Its legal operator is {OPERATOR}. We decide how the information on this site is used, and we follow the Data Privacy Act of 2012 (Republic Act No. 10173).</p>
+      <p>Trenston is a free marketplace based in BGC, Taguig, Philippines. We decide how the information on this site is used, and we follow the Data Privacy Act of 2012 (Republic Act No. 10173).</p>
       <p>Write to <Mail /> with "Privacy" in the subject to reach the person responsible for data protection.</p>
     </Part>
     <Part title="What we collect" items={[
@@ -141,7 +136,7 @@ export const Privacy = () => (
 
 export const Terms = () => (
   <Doc title="Terms of service" dated intro="The agreement between you and Trenston. By making an account or using the site, you accept it.">
-    <Part title="1. Who runs this"><p>Trenston is a free marketplace based in BGC, Taguig, Philippines, founded by Tansher Dhawan. Its legal operator is {OPERATOR}, and this agreement is with them. "We" and "us" mean Trenston and its legal operator. You can reach us at <Mail />.</p></Part>
+    <Part title="1. Who runs this"><p>Trenston is a free marketplace based in BGC, Taguig, Philippines, founded by Tansher Dhawan. "We" and "us" mean Trenston. You can reach us at <Mail />.</p></Part>
     <Part title="2. Who can join"><p>You must be 18 or older and able to enter into a contract. Anyone can look around without an account. Use your real name, keep one account, and look after your sign-in details. An organization can join through an adult who is allowed to act for it.</p></Part>
     <Part title="3. What Trenston is"><p>A place where people give things away. Nothing may be sold, rented, traded or auctioned here, and nobody may charge a fee, a deposit or a tip for an item.</p></Part>
     <Part title="4. Our part, and what isn't">
