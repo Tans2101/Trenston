@@ -9,7 +9,6 @@ const WHO = {
   "@graph": [
     { "@type": "Organization", "@id": `${SITE}/#org`, name: "Trenston", url: `${SITE}/`, logo: `${SITE}/icon-512.png`, description: "Where people in the Philippines give things they no longer use to someone who needs them, for free.",
       email: "tansherdhawan@gmail.com", address: { "@type": "PostalAddress", addressLocality: "Taguig", addressCountry: "PH" }, areaServed: "PH",
-      founder: { "@type": "Person", name: "Tansher Dhawan", url: `${SITE}/about`, sameAs: ["https://www.linkedin.com/in/tansherdhawan/"] },
       sameAs: ["https://www.linkedin.com/company/trenston/", "https://www.instagram.com/usetrenston/"] },
     { "@type": "WebSite", "@id": `${SITE}/#site`, name: "Trenston", url: `${SITE}/`, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en-PH" },
   ],
